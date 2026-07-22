@@ -9,6 +9,7 @@ Tài liệu: [PROJECT.md](PROJECT.md) (ngữ cảnh & thiết kế) · [ROADMAP.
 ```bash
 uv venv --python 3.13
 uv pip install -e ".[dev]"
+uv pip install -e ".[api,dev]"        # thêm FastAPI upload service
 python tools/download_models.py        # tải SCRFD + ArcFace vào models/
 ```
 
@@ -28,6 +29,29 @@ Phím trong cửa sổ demo: `q`/`ESC` thoát · `space` tạm dừng · `s` lư
 
 Ở chế độ `--enroll`: đưa mặt vào vòng tròn, làm theo hướng dẫn trên đầu màn hình
 ("Slowly turn left"...), thanh dưới đáy hiện tiến trình từng bucket. Xong sẽ báo "Enrollment complete".
+
+## FastAPI video upload service
+
+```bash
+uvicorn face_validation.api.main:app --host 0.0.0.0 --port 8000
+```
+
+Endpoint:
+
+```http
+POST /api/v1/face-video/validate
+Content-Type: multipart/form-data
+```
+
+Form fields:
+
+| Field | Required | Meaning |
+|---|---:|---|
+| `video` | yes | Uploaded enrollment video (`.mp4`, `.mov`, `.m4v`, `.avi`, `.mkv`, `.webm`) |
+| `student_id` | no | Client-side student identifier, echoed in the response |
+| `capture_purpose` | no | Defaults to `bus_attendance`, echoed in the response |
+
+Selected frames are written under `data/validated_frames/<requestId>/`, which is ignored by git because the images contain biometric data.
 
 ## Thu dữ liệu để tinh chỉnh ngưỡng (Phase 5)
 

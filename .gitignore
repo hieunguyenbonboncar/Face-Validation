@@ -23,4 +23,4 @@ Thumbs.db
 .DS_Store
 
 # pytest scratch (basetemp override)
-.pytest_tmp/
+.pytest_tmp*/

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Models — tải bằng tools/download_models.py, không commit
+models/*.onnx
+models/*.rknn
+models/*.zip
+
+# Dữ liệu thu thập — có chứa dữ liệu sinh trắc học, TUYỆT ĐỐI không commit
+data/
+recordings/
+*.mp4
+*.avi
+*.jsonl
+
+# OS
+Thumbs.db
+.DS_Store
+
+# pytest scratch (basetemp override)
+.pytest_tmp/

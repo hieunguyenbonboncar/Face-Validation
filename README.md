@@ -63,6 +63,20 @@ video_validation:
     vertical_min_abs_pitch_deg: 23.0
 ```
 
+## Multi-vector embedding template
+
+Enrollment should keep multiple normalized embeddings per student instead of a
+single averaged vector:
+
+```text
+selected frames -> align 112x112 -> MobileFaceNet/ArcFace embedder -> FaceTemplate
+```
+
+Runtime matching uses max cosine similarity across a student's vectors, plus an
+optional top-1/top-2 margin check. The current code provides the model-agnostic
+template and matcher; ONNX/RKNN MobileFaceNet adapters only need to implement
+`FaceEmbedder.embed(aligned_face)`.
+
 ## Thu dữ liệu để tinh chỉnh ngưỡng (Phase 5)
 
 ```bash

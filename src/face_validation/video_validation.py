@@ -40,6 +40,7 @@ class VideoValidationSettings:
     sample_fps: float = 3.0
     min_face_presence_ratio: float = 0.70
     max_multiple_face_ratio: float = 0.10
+    pose_capture_depth_ratio: float = 0.50
     required_buckets: tuple[str, ...] = ("FRONTAL", "LEFT", "RIGHT")
     output_dir: Path = Path("data") / "validated_frames"
     selected_image_extension: str = ".jpg"
@@ -218,6 +219,8 @@ class FaceVideoValidationService:
         face_frames = 0
         multi_face_frames = 0
         accepted_frames = 0
+        pose_filtered_frames = 0
+        pose_filtered_by_bucket: dict[str, int] = {}
         gate_failures: dict[str, int] = {}
         brightness_fail_values: list[float] = []
         sample_every = max(1, round(metadata.fps / max(0.1, settings.sample_fps)))
@@ -254,6 +257,14 @@ class FaceVideoValidationService:
                         and result.pose is not None
                         and result.bucket != NO_BUCKET
                     ):
+                        if not _pose_deep_enough_for_capture(
+                            result, processor.buckets, settings.pose_capture_depth_ratio
+                        ):
+                            pose_filtered_frames += 1
+                            pose_filtered_by_bucket[result.bucket] = (
+                                pose_filtered_by_bucket.get(result.bucket, 0) + 1
+                            )
+                            continue
                         collector.try_capture(
                             CapturedFrame(
                                 image=result.frame.image.copy(),
@@ -288,6 +299,7 @@ class FaceVideoValidationService:
                 coverage=coverage,
                 gate_failures=gate_failures,
                 brightness_fail_values=brightness_fail_values,
+                pose_filtered_by_bucket=pose_filtered_by_bucket,
                 settings=settings,
             )
         )
@@ -298,6 +310,7 @@ class FaceVideoValidationService:
             "sampledFrames": sampled,
             "faceFrames": face_frames,
             "acceptedFrames": accepted_frames,
+            "poseFilteredFrames": pose_filtered_frames,
             "multipleFaceFrames": multi_face_frames,
             "sampleEveryFrames": sample_every,
         }
@@ -420,6 +433,7 @@ def _video_content_errors(
     coverage: AngleCoverage,
     gate_failures: dict[str, int],
     brightness_fail_values: list[float],
+    pose_filtered_by_bucket: dict[str, int],
     settings: VideoValidationSettings,
 ) -> list[ValidationIssue]:
     errors: list[ValidationIssue] = []
@@ -467,12 +481,67 @@ def _video_content_errors(
         errors.append(
             ValidationIssue(
                 code=code,
-                message=f"No quality frame was selected for {missing}.",
+                message=_missing_bucket_message(missing, pose_filtered_by_bucket),
             )
         )
 
     errors.extend(_dominant_gate_errors(gate_failures, brightness_fail_values, sampled))
     return _dedupe_issues(errors)
+
+
+def _missing_bucket_message(missing: str, pose_filtered_by_bucket: dict[str, int]) -> str:
+    filtered = pose_filtered_by_bucket.get(missing, 0)
+    if filtered:
+        return (
+            f"No quality frame was selected for {missing}; {filtered} accepted "
+            "candidate(s) were too close to the frontal pose."
+        )
+    return f"No quality frame was selected for {missing}."
+
+
+def _pose_deep_enough_for_capture(
+    result: FrameResult, buckets: BucketSet, depth_ratio: float
+) -> bool:
+    """Require non-frontal poses to be well inside their configured bucket.
+
+    Bucket assignment answers "is this pose in LEFT?". Capture should be more
+    selective: a side/up/down enrollment frame should sit toward the outer half
+    of that bucket, not just barely cross the boundary from FRONTAL.
+    """
+
+    if result.pose is None or result.bucket in (NO_BUCKET, "FRONTAL"):
+        return True
+    if result.bucket not in {"LEFT", "RIGHT", "UP", "DOWN"}:
+        return True
+
+    bucket = buckets.get(result.bucket)
+    ratio = max(0.0, min(1.0, depth_ratio))
+    if result.bucket in {"LEFT", "RIGHT"}:
+        return _axis_value_deep_enough(
+            value=result.pose.yaw,
+            low=bucket.yaw_min,
+            high=bucket.yaw_max,
+            ratio=ratio,
+        )
+    return _axis_value_deep_enough(
+        value=result.pose.pitch,
+        low=bucket.pitch_min,
+        high=bucket.pitch_max,
+        ratio=ratio,
+    )
+
+
+def _axis_value_deep_enough(*, value: float, low: float, high: float, ratio: float) -> bool:
+    if low >= 0.0 and high >= 0.0:
+        threshold = low + (high - low) * ratio
+        return value >= threshold
+    if low <= 0.0 and high <= 0.0:
+        threshold = high - (high - low) * ratio
+        return value <= threshold
+
+    # A directional bucket crossing zero has no clear "outer" side. Keep it
+    # accepted and let the configured bucket itself define the policy.
+    return True
 
 
 def _dominant_gate_errors(

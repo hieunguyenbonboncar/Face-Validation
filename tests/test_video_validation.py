@@ -78,7 +78,13 @@ def make_frame(index: int, timestamp: float) -> Frame:
 
 
 def make_result(
-    frame: Frame, bucket: str, *, accepted: bool = True, score: float = 0.9
+    frame: Frame,
+    bucket: str,
+    *,
+    accepted: bool = True,
+    score: float = 0.9,
+    yaw: float = 0.0,
+    pitch: float = 0.0,
 ) -> FrameResult:
     bbox = BBox(500, 220, 780, 500)
     landmarks = np.array(
@@ -108,7 +114,7 @@ def make_result(
         faces=[face],
         primary=face,
         report=report,
-        pose=PoseAngles(yaw=0.0, pitch=0.0, roll=0.0),
+        pose=PoseAngles(yaw=yaw, pitch=pitch, roll=0.0),
         bucket=bucket,
     )
 
@@ -123,15 +129,23 @@ def service(tmp_path) -> FaceVideoValidationService:
     return FaceVideoValidationService(cfg, settings)
 
 
+def bucket_center(bucket_set: BucketSet, name: str) -> tuple[float, float]:
+    bucket = bucket_set.get(name)
+    return bucket.yaw_center, bucket.pitch_center
+
+
 def test_video_passes_with_required_pose_coverage(tmp_path):
     cfg = load_config()
+    bucket_set = BucketSet.from_config(cfg.enroll.buckets)
+    left_yaw, left_pitch = bucket_center(bucket_set, "LEFT")
+    right_yaw, right_pitch = bucket_center(bucket_set, "RIGHT")
     frames = [make_frame(i * 10, float(i)) for i in range(3)]
     results = [
         make_result(frames[0], "FRONTAL"),
-        make_result(frames[1], "LEFT"),
-        make_result(frames[2], "RIGHT"),
+        make_result(frames[1], "LEFT", yaw=left_yaw, pitch=left_pitch),
+        make_result(frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch),
     ]
-    processor = FakeProcessor(results, BucketSet.from_config(cfg.enroll.buckets))
+    processor = FakeProcessor(results, bucket_set)
 
     result = service(tmp_path).validate_stream(
         FakeSource(frames),
@@ -148,9 +162,14 @@ def test_video_passes_with_required_pose_coverage(tmp_path):
 
 def test_video_fails_when_required_side_angle_is_missing(tmp_path):
     cfg = load_config()
+    bucket_set = BucketSet.from_config(cfg.enroll.buckets)
+    left_yaw, left_pitch = bucket_center(bucket_set, "LEFT")
     frames = [make_frame(i * 10, float(i)) for i in range(2)]
-    results = [make_result(frames[0], "FRONTAL"), make_result(frames[1], "LEFT")]
-    processor = FakeProcessor(results, BucketSet.from_config(cfg.enroll.buckets))
+    results = [
+        make_result(frames[0], "FRONTAL"),
+        make_result(frames[1], "LEFT", yaw=left_yaw, pitch=left_pitch),
+    ]
+    processor = FakeProcessor(results, bucket_set)
 
     result = service(tmp_path).validate_stream(
         FakeSource(frames),
@@ -161,6 +180,34 @@ def test_video_fails_when_required_side_angle_is_missing(tmp_path):
 
     assert result.passed is False
     assert any(error.code == "MISSING_RIGHT_FACE_ANGLE" for error in result.errors)
+
+
+def test_side_pose_must_be_deep_inside_bucket_to_be_selected(tmp_path):
+    cfg = load_config()
+    bucket_set = BucketSet.from_config(cfg.enroll.buckets)
+    left = bucket_set.get("LEFT")
+    right_yaw, right_pitch = bucket_center(bucket_set, "RIGHT")
+    frames = [make_frame(i * 10, float(i)) for i in range(3)]
+    shallow_left_yaw = left.yaw_max
+    results = [
+        make_result(frames[0], "FRONTAL"),
+        make_result(frames[1], "LEFT", yaw=shallow_left_yaw, pitch=left.pitch_center),
+        make_result(frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch),
+    ]
+    processor = FakeProcessor(results, bucket_set)
+
+    result = service(tmp_path).validate_stream(
+        FakeSource(frames),
+        metadata(),
+        processor=processor,
+        request_id="test_shallow_left",
+    )
+
+    assert result.passed is False
+    assert {f.angle for f in result.selected_frames} == {"front", "right"}
+    assert result.stats["poseFilteredFrames"] == 1
+    left_error = next(error for error in result.errors if error.code == "MISSING_LEFT_FACE_ANGLE")
+    assert "too close to the frontal pose" in left_error.message
 
 
 def test_metadata_errors_are_reported_with_content_errors(tmp_path):

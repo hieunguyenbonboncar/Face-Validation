@@ -113,8 +113,9 @@ video_validation:
   # Ngưỡng capture thêm cho video upload. Frame vẫn phải nằm trong bucket ở dưới,
   # nhưng các góc không chính diện chỉ được lưu khi đã quay đủ rõ.
   pose_capture:
-    side_min_abs_yaw_deg: 40.0 # LEFT/RIGHT cần |yaw| >= ngưỡng này
-    vertical_min_abs_pitch_deg: 23.0 # UP/DOWN cần |pitch| >= ngưỡng này
+    side_min_abs_yaw_deg: 25.0 # LEFT/RIGHT cần |yaw| >= ngưỡng này
+    side_min_nose_offset_ratio: 0.08 # lệch ngang của mũi / khoảng cách 2 mắt
+    vertical_min_abs_pitch_deg: 11.0 # UP/DOWN cần |pitch| >= ngưỡng này
 
 enroll:
   # Các ô pose cần lấp đầy khi enroll. Khoảng [min, max] tính bằng độ, bao gồm 2 đầu.

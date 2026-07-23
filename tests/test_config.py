@@ -165,6 +165,7 @@ class TestRangeValidation:
                 {
                     "pose_capture": {
                         "side_min_abs_yaw_deg": -1.0,
+                        "side_min_nose_offset_ratio": 0.08,
                         "vertical_min_abs_pitch_deg": 20.0,
                     }
                 }

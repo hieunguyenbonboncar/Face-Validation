@@ -21,6 +21,7 @@ from face_validation.enroll.buckets import NO_BUCKET, BucketSet
 from face_validation.enroll.collector import BucketCollector, CapturedFrame
 from face_validation.enroll.selector import select_frames
 from face_validation.pipeline import FrameResult, ValidationPipeline
+from face_validation.types import LMK_LEFT_EYE, LMK_NOSE, LMK_RIGHT_EYE
 
 
 class FrameProcessor(Protocol):
@@ -41,6 +42,7 @@ class VideoValidationSettings:
     min_face_presence_ratio: float = 0.70
     max_multiple_face_ratio: float = 0.10
     side_min_abs_yaw_deg: float = 25.0
+    side_min_nose_offset_ratio: float = 0.0
     vertical_min_abs_pitch_deg: float = 20.0
     required_buckets: tuple[str, ...] = ("FRONTAL", "LEFT", "RIGHT")
     output_dir: Path = Path("data") / "validated_frames"
@@ -261,6 +263,7 @@ class FaceVideoValidationService:
                         if not _pose_deep_enough_for_capture(
                             result,
                             settings.side_min_abs_yaw_deg,
+                            settings.side_min_nose_offset_ratio,
                             settings.vertical_min_abs_pitch_deg,
                         ):
                             pose_filtered_frames += 1
@@ -503,7 +506,10 @@ def _missing_bucket_message(missing: str, pose_filtered_by_bucket: dict[str, int
 
 
 def _pose_deep_enough_for_capture(
-    result: FrameResult, side_min_abs_yaw_deg: float, vertical_min_abs_pitch_deg: float
+    result: FrameResult,
+    side_min_abs_yaw_deg: float,
+    side_min_nose_offset_ratio: float,
+    vertical_min_abs_pitch_deg: float,
 ) -> bool:
     """Require non-frontal poses to be well inside their configured bucket.
 
@@ -518,8 +524,26 @@ def _pose_deep_enough_for_capture(
         return True
 
     if result.bucket in {"LEFT", "RIGHT"}:
-        return abs(result.pose.yaw) >= side_min_abs_yaw_deg
+        if abs(result.pose.yaw) < side_min_abs_yaw_deg:
+            return False
+        if side_min_nose_offset_ratio <= 0.0:
+            return True
+        offset = _nose_x_offset_ratio(result)
+        if result.bucket == "RIGHT":
+            return offset >= side_min_nose_offset_ratio
+        return offset <= -side_min_nose_offset_ratio
     return abs(result.pose.pitch) >= vertical_min_abs_pitch_deg
+
+
+def _nose_x_offset_ratio(result: FrameResult) -> float:
+    if result.primary is None or result.primary.interocular < 1e-3:
+        return 0.0
+    landmarks = result.primary.landmarks
+    eye_mid_x = 0.5 * (
+        float(landmarks[LMK_LEFT_EYE][0]) + float(landmarks[LMK_RIGHT_EYE][0])
+    )
+    nose_x = float(landmarks[LMK_NOSE][0])
+    return (nose_x - eye_mid_x) / result.primary.interocular
 
 
 def _dominant_gate_errors(

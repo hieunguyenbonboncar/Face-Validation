@@ -59,6 +59,7 @@ Pose capture thresholds are configurable in `config/default.yaml`:
 video_validation:
   pose_capture:
     side_min_abs_yaw_deg: 40.0
+    side_min_nose_offset_ratio: 0.08
     vertical_min_abs_pitch_deg: 23.0
 ```
 

@@ -27,6 +27,7 @@ def get_validation_service() -> FaceVideoValidationService:
     pose_capture = cfg.video_validation.pose_capture
     settings = VideoValidationSettings(
         side_min_abs_yaw_deg=pose_capture.side_min_abs_yaw_deg,
+        side_min_nose_offset_ratio=pose_capture.side_min_nose_offset_ratio,
         vertical_min_abs_pitch_deg=pose_capture.vertical_min_abs_pitch_deg,
     )
     return FaceVideoValidationService(cfg, settings)

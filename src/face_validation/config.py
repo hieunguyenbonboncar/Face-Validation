@@ -604,21 +604,31 @@ class EnrollConfig:
 @dataclass(frozen=True)
 class PoseCaptureConfig:
     side_min_abs_yaw_deg: float = 25.0
+    side_min_nose_offset_ratio: float = 0.0
     vertical_min_abs_pitch_deg: float = 20.0
 
     @staticmethod
     def from_dict(d: Any) -> PoseCaptureConfig:
         where = "video_validation.pose_capture"
-        keys = {"side_min_abs_yaw_deg", "vertical_min_abs_pitch_deg"}
+        keys = {
+            "side_min_abs_yaw_deg",
+            "side_min_nose_offset_ratio",
+            "vertical_min_abs_pitch_deg",
+        }
         _check_keys(d, keys, set(), where)
         cfg = PoseCaptureConfig(
             side_min_abs_yaw_deg=_num(d, "side_min_abs_yaw_deg", where, default=25.0),
+            side_min_nose_offset_ratio=_num(
+                d, "side_min_nose_offset_ratio", where, default=0.0
+            ),
             vertical_min_abs_pitch_deg=_num(
                 d, "vertical_min_abs_pitch_deg", where, default=20.0
             ),
         )
         if cfg.side_min_abs_yaw_deg < 0.0:
             raise ConfigError(f"{where}.side_min_abs_yaw_deg: must be >= 0")
+        if cfg.side_min_nose_offset_ratio < 0.0:
+            raise ConfigError(f"{where}.side_min_nose_offset_ratio: must be >= 0")
         if cfg.vertical_min_abs_pitch_deg < 0.0:
             raise ConfigError(f"{where}.vertical_min_abs_pitch_deg: must be >= 0")
         return cfg

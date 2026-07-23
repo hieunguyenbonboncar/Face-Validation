@@ -40,7 +40,8 @@ class VideoValidationSettings:
     sample_fps: float = 3.0
     min_face_presence_ratio: float = 0.70
     max_multiple_face_ratio: float = 0.10
-    pose_capture_depth_ratio: float = 0.50
+    side_min_abs_yaw_deg: float = 25.0
+    vertical_min_abs_pitch_deg: float = 20.0
     required_buckets: tuple[str, ...] = ("FRONTAL", "LEFT", "RIGHT")
     output_dir: Path = Path("data") / "validated_frames"
     selected_image_extension: str = ".jpg"
@@ -258,7 +259,9 @@ class FaceVideoValidationService:
                         and result.bucket != NO_BUCKET
                     ):
                         if not _pose_deep_enough_for_capture(
-                            result, processor.buckets, settings.pose_capture_depth_ratio
+                            result,
+                            settings.side_min_abs_yaw_deg,
+                            settings.vertical_min_abs_pitch_deg,
                         ):
                             pose_filtered_frames += 1
                             pose_filtered_by_bucket[result.bucket] = (
@@ -500,13 +503,13 @@ def _missing_bucket_message(missing: str, pose_filtered_by_bucket: dict[str, int
 
 
 def _pose_deep_enough_for_capture(
-    result: FrameResult, buckets: BucketSet, depth_ratio: float
+    result: FrameResult, side_min_abs_yaw_deg: float, vertical_min_abs_pitch_deg: float
 ) -> bool:
     """Require non-frontal poses to be well inside their configured bucket.
 
-    Bucket assignment answers "is this pose in LEFT?". Capture should be more
-    selective: a side/up/down enrollment frame should sit toward the outer half
-    of that bucket, not just barely cross the boundary from FRONTAL.
+    Bucket assignment answers "is this pose in LEFT?". Capture is more
+    selective: side buckets must clear a configured yaw threshold, while
+    vertical buckets must clear a configured pitch threshold.
     """
 
     if result.pose is None or result.bucket in (NO_BUCKET, "FRONTAL"):
@@ -514,34 +517,9 @@ def _pose_deep_enough_for_capture(
     if result.bucket not in {"LEFT", "RIGHT", "UP", "DOWN"}:
         return True
 
-    bucket = buckets.get(result.bucket)
-    ratio = max(0.0, min(1.0, depth_ratio))
     if result.bucket in {"LEFT", "RIGHT"}:
-        return _axis_value_deep_enough(
-            value=result.pose.yaw,
-            low=bucket.yaw_min,
-            high=bucket.yaw_max,
-            ratio=ratio,
-        )
-    return _axis_value_deep_enough(
-        value=result.pose.pitch,
-        low=bucket.pitch_min,
-        high=bucket.pitch_max,
-        ratio=ratio,
-    )
-
-
-def _axis_value_deep_enough(*, value: float, low: float, high: float, ratio: float) -> bool:
-    if low >= 0.0 and high >= 0.0:
-        threshold = low + (high - low) * ratio
-        return value >= threshold
-    if low <= 0.0 and high <= 0.0:
-        threshold = high - (high - low) * ratio
-        return value <= threshold
-
-    # A directional bucket crossing zero has no clear "outer" side. Keep it
-    # accepted and let the configured bucket itself define the policy.
-    return True
+        return abs(result.pose.yaw) >= side_min_abs_yaw_deg
+    return abs(result.pose.pitch) >= vertical_min_abs_pitch_deg
 
 
 def _dominant_gate_errors(

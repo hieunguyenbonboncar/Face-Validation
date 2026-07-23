@@ -109,17 +109,24 @@ guide:
   fill_max: 1.05 # chặn trên (đứng gần quá)
   center_tolerance: 0.10 # lệch tâm cho phép, theo tỉ lệ cạnh ngắn khung
 
+video_validation:
+  # Ngưỡng capture thêm cho video upload. Frame vẫn phải nằm trong bucket ở dưới,
+  # nhưng các góc không chính diện chỉ được lưu khi đã quay đủ rõ.
+  pose_capture:
+    side_min_abs_yaw_deg: 40.0 # LEFT/RIGHT cần |yaw| >= ngưỡng này
+    vertical_min_abs_pitch_deg: 23.0 # UP/DOWN cần |pitch| >= ngưỡng này
+
 enroll:
   # Các ô pose cần lấp đầy khi enroll. Khoảng [min, max] tính bằng độ, bao gồm 2 đầu.
-  # Khoảng TRỐNG giữa các bucket là vùng chết cố ý (PROJECT.md §6): frame rơi vào
-  # đó không được gán bucket nào, tránh nhấp nháy ở ranh giới khi pose dao động.
+  # Đây là vùng phân loại thô; với video upload, `video_validation.pose_capture`
+  # quyết định thêm frame đã quay đủ rõ để lưu hay chưa.
   # `capacity` = số frame mục tiêu mỗi bucket.
   buckets:
-    - { name: FRONTAL, yaw: [-10, 10], pitch: [-10, 10], capacity: 3 }
-    - { name: LEFT, yaw: [-35, -15], pitch: [-15, 15], capacity: 2 }
-    - { name: RIGHT, yaw: [15, 35], pitch: [-15, 15], capacity: 2 }
-    - { name: UP, yaw: [-15, 15], pitch: [12, 30], capacity: 2 }
-    - { name: DOWN, yaw: [-15, 15], pitch: [-30, -12], capacity: 2 }
+    - { name: FRONTAL, yaw: [-25, 25], pitch: [-11, 10], capacity: 3 }
+    - { name: LEFT, yaw: [-55, -25], pitch: [-11, 10], capacity: 2 }
+    - { name: RIGHT, yaw: [25, 55], pitch: [-11, 10], capacity: 2 }
+    - { name: UP, yaw: [-25, 25], pitch: [-35, -11], capacity: 2 }
+    - { name: DOWN, yaw: [-25, 25], pitch: [10, 35], capacity: 2 }
 
   session:
     idle_stable_frames: 5 # số frame có mặt ổn định để rời IDLE

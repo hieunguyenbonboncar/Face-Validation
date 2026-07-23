@@ -19,6 +19,7 @@ from face_validation.config import (
     DetectorConfig,
     Ramp,
     Trapezoid,
+    VideoValidationConfig,
     load_config,
 )
 
@@ -45,6 +46,11 @@ class TestDefaultConfigIsValid:
         from face_validation.config import KNOWN_WEIGHTS
 
         assert set(load_config().quality.weights) <= KNOWN_WEIGHTS
+
+    def test_video_validation_pose_capture_loads(self):
+        pose_capture = load_config().video_validation.pose_capture
+        assert pose_capture.side_min_abs_yaw_deg > 0
+        assert pose_capture.vertical_min_abs_pitch_deg > 0
 
 
 class TestUnknownKeysRejected:
@@ -152,6 +158,17 @@ class TestRangeValidation:
         data["detector"]["score_threshold"] = 1.5
         with pytest.raises(ConfigError, match="score_threshold"):
             write_and_load(tmp_path, data)
+
+    def test_negative_pose_capture_threshold_rejected(self):
+        with pytest.raises(ConfigError, match="side_min_abs_yaw_deg"):
+            VideoValidationConfig.from_dict(
+                {
+                    "pose_capture": {
+                        "side_min_abs_yaw_deg": -1.0,
+                        "vertical_min_abs_pitch_deg": 20.0,
+                    }
+                }
+            )
 
 
 class TestDetSizeStrideAlignment:

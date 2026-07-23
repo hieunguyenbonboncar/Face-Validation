@@ -601,6 +601,42 @@ class EnrollConfig:
         return EnrollConfig(buckets=buckets, session=session)
 
 
+@dataclass(frozen=True)
+class PoseCaptureConfig:
+    side_min_abs_yaw_deg: float = 25.0
+    vertical_min_abs_pitch_deg: float = 20.0
+
+    @staticmethod
+    def from_dict(d: Any) -> PoseCaptureConfig:
+        where = "video_validation.pose_capture"
+        keys = {"side_min_abs_yaw_deg", "vertical_min_abs_pitch_deg"}
+        _check_keys(d, keys, set(), where)
+        cfg = PoseCaptureConfig(
+            side_min_abs_yaw_deg=_num(d, "side_min_abs_yaw_deg", where, default=25.0),
+            vertical_min_abs_pitch_deg=_num(
+                d, "vertical_min_abs_pitch_deg", where, default=20.0
+            ),
+        )
+        if cfg.side_min_abs_yaw_deg < 0.0:
+            raise ConfigError(f"{where}.side_min_abs_yaw_deg: must be >= 0")
+        if cfg.vertical_min_abs_pitch_deg < 0.0:
+            raise ConfigError(f"{where}.vertical_min_abs_pitch_deg: must be >= 0")
+        return cfg
+
+
+@dataclass(frozen=True)
+class VideoValidationConfig:
+    pose_capture: PoseCaptureConfig = field(default_factory=PoseCaptureConfig)
+
+    @staticmethod
+    def from_dict(d: Any) -> VideoValidationConfig:
+        where = "video_validation"
+        _check_keys(d, {"pose_capture"}, set(), where)
+        return VideoValidationConfig(
+            pose_capture=PoseCaptureConfig.from_dict(d.get("pose_capture", {}))
+        )
+
+
 def _as_number(v: Any, where: str) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise ConfigError(f"{where}: expected a number, got {v!r}")
@@ -696,6 +732,7 @@ class AppConfig:
     pose: PoseConfig | None = None
     enroll: EnrollConfig | None = None
     guide: GuideConfig | None = None
+    video_validation: VideoValidationConfig = field(default_factory=VideoValidationConfig)
     root: Path = PROJECT_ROOT
 
     def resolve_path(self, relative: str) -> Path:
@@ -719,7 +756,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
 
     _check_keys(
         data,
-        {"capture", "detector", "quality", "pose", "enroll", "guide"},
+        {"capture", "detector", "quality", "pose", "enroll", "guide", "video_validation"},
         {"detector", "quality", "pose", "enroll", "guide"},
         "config root",
     )
@@ -731,5 +768,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         pose=PoseConfig.from_dict(data["pose"]),
         enroll=EnrollConfig.from_dict(data["enroll"]),
         guide=GuideConfig.from_dict(data["guide"]),
+        video_validation=VideoValidationConfig.from_dict(data.get("video_validation", {})),
         root=PROJECT_ROOT,
     )

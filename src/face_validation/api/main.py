@@ -24,7 +24,12 @@ app = FastAPI(title="Face Validation API", version="0.1.0")
 def get_validation_service() -> FaceVideoValidationService:
     config_path = os.getenv("FACE_VALIDATION_CONFIG")
     cfg = load_config(config_path) if config_path else load_config()
-    return FaceVideoValidationService(cfg, VideoValidationSettings())
+    pose_capture = cfg.video_validation.pose_capture
+    settings = VideoValidationSettings(
+        side_min_abs_yaw_deg=pose_capture.side_min_abs_yaw_deg,
+        vertical_min_abs_pitch_deg=pose_capture.vertical_min_abs_pitch_deg,
+    )
+    return FaceVideoValidationService(cfg, settings)
 
 
 @app.get("/health")

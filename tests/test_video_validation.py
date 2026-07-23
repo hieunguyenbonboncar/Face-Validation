@@ -125,7 +125,12 @@ def metadata() -> VideoMetadata:
 
 def service(tmp_path) -> FaceVideoValidationService:
     cfg = load_config()
-    settings = VideoValidationSettings(output_dir=tmp_path)
+    pose_capture = cfg.video_validation.pose_capture
+    settings = VideoValidationSettings(
+        output_dir=tmp_path,
+        side_min_abs_yaw_deg=pose_capture.side_min_abs_yaw_deg,
+        vertical_min_abs_pitch_deg=pose_capture.vertical_min_abs_pitch_deg,
+    )
     return FaceVideoValidationService(cfg, settings)
 
 

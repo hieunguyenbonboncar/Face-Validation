@@ -53,6 +53,15 @@ Form fields:
 
 Selected frames are written under `data/validated_frames/<requestId>/`, which is ignored by git because the images contain biometric data.
 
+Pose capture thresholds are configurable in `config/default.yaml`:
+
+```yaml
+video_validation:
+  pose_capture:
+    side_min_abs_yaw_deg: 40.0
+    vertical_min_abs_pitch_deg: 23.0
+```
+
 ## Thu dữ liệu để tinh chỉnh ngưỡng (Phase 5)
 
 ```bash

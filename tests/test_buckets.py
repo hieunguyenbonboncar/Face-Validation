@@ -41,47 +41,32 @@ class TestDefaultBucketSet:
     def test_frontal_center_assigns_frontal(self, default_buckets):
         assert default_buckets.assign(pose(0.0, 0.0)) == "FRONTAL"
 
-    @pytest.mark.parametrize(
-        ("yaw", "pitch", "expected"),
-        [
-            (0, 0, "FRONTAL"),
-            (-25, 0, "LEFT"),
-            (25, 0, "RIGHT"),
-            (0, 20, "UP"),
-            (0, -20, "DOWN"),
-        ],
-    )
-    def test_bucket_centers(self, default_buckets, yaw, pitch, expected):
-        assert default_buckets.assign(pose(yaw, pitch)) == expected
+    @pytest.mark.parametrize("bucket_name", ["FRONTAL", "LEFT", "RIGHT", "UP", "DOWN"])
+    def test_bucket_centers(self, default_buckets, bucket_name):
+        bucket = default_buckets.get(bucket_name)
+        assert default_buckets.assign(pose(bucket.yaw_center, bucket.pitch_center)) == bucket_name
 
-    def test_left_to_right_sweep_passes_through_dead_zones(self, default_buckets):
-        """The DoD in motion: sweeping yaw from left to right must go
-        LEFT -> deadzone -> FRONTAL -> deadzone -> RIGHT, never LEFT->RIGHT
-        directly and never flickering."""
-        sequence = [default_buckets.assign(pose(y, 0.0)) for y in range(-40, 41, 1)]
+    def test_left_to_right_sweep_keeps_order(self, default_buckets):
+        """A yaw sweep must go LEFT -> FRONTAL -> RIGHT, never LEFT -> RIGHT."""
+        sequence = [default_buckets.assign(pose(y, 0.0)) for y in range(-60, 61, 1)]
         # Collapse consecutive duplicates to get the transition order.
         transitions = [sequence[0]]
         for b in sequence[1:]:
             if b != transitions[-1]:
                 transitions.append(b)
-        # Ignore leading/trailing dead zones (yaw beyond +/-35 hits no bucket).
+        # Ignore leading/trailing dead zones outside the configured side buckets.
         core = [t for t in transitions if t != NO_BUCKET]
         assert core == ["LEFT", "FRONTAL", "RIGHT"]
-        # Every named bucket must be separated by a dead zone — never a direct
-        # LEFT -> FRONTAL or FRONTAL -> RIGHT jump, which is what stops flicker.
-        named_positions = [i for i, t in enumerate(transitions) if t != NO_BUCKET]
-        for a, b in zip(named_positions, named_positions[1:], strict=False):
-            assert b - a >= 2, "buckets are adjacent with no dead zone between them"
 
 
 class TestDeadZones:
-    def test_between_frontal_and_left_is_dead(self, default_buckets):
-        # yaw -12 is outside FRONTAL (>-10) and outside LEFT (<-15).
-        assert default_buckets.assign(pose(-12.0, 0.0)) == NO_BUCKET
+    def test_outside_left_is_dead(self, default_buckets):
+        left = default_buckets.get("LEFT")
+        assert default_buckets.assign(pose(left.yaw_min - 1.0, left.pitch_center)) == NO_BUCKET
 
     def test_diagonal_between_buckets_is_dead(self, default_buckets):
         # High yaw and high pitch simultaneously matches no bucket.
-        assert default_buckets.assign(pose(25.0, 25.0)) == NO_BUCKET
+        assert default_buckets.assign(pose(40.0, 25.0)) == NO_BUCKET
 
     def test_far_outside_is_dead(self, default_buckets):
         assert default_buckets.assign(pose(80.0, 0.0)) == NO_BUCKET

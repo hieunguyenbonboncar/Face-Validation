@@ -17,6 +17,7 @@ import cv2
 from face_validation.capture.base import FrameSource
 from face_validation.capture.video_file import VideoFileSource
 from face_validation.config import AppConfig
+from face_validation.embed.align import align_face
 from face_validation.enroll.buckets import NO_BUCKET, BucketSet
 from face_validation.enroll.collector import BucketCollector, CapturedFrame
 from face_validation.enroll.selector import select_frames
@@ -80,6 +81,8 @@ class SelectedFrame:
     timestamp_ms: int
     image_id: str
     image_path: str
+    aligned_image_id: str
+    aligned_image_path: str
     bbox: dict[str, float]
     pose: dict[str, float]
 
@@ -353,9 +356,19 @@ class FaceVideoValidationService:
                 f"{int(round(frame.timestamp * 1000)):06d}"
             )
             path = output_dir / f"{image_id}{self._settings.selected_image_extension}"
+            aligned_image_id = f"{image_id}_aligned"
+            aligned_path = output_dir / (
+                f"{aligned_image_id}{self._settings.selected_image_extension}"
+            )
             cv2.imwrite(
                 str(path),
                 frame.image,
+                [cv2.IMWRITE_JPEG_QUALITY, self._settings.selected_jpeg_quality],
+            )
+            aligned = align_face(frame.image, frame.landmarks)
+            cv2.imwrite(
+                str(aligned_path),
+                aligned,
                 [cv2.IMWRITE_JPEG_QUALITY, self._settings.selected_jpeg_quality],
             )
             out.append(
@@ -365,6 +378,8 @@ class FaceVideoValidationService:
                     timestamp_ms=int(round(frame.timestamp * 1000)),
                     image_id=image_id,
                     image_path=str(path),
+                    aligned_image_id=aligned_image_id,
+                    aligned_image_path=str(aligned_path),
                     bbox={
                         "x1": float(frame.bbox.x1),
                         "y1": float(frame.bbox.y1),

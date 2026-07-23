@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from face_validation.capture.base import FrameSource
@@ -167,6 +168,9 @@ def test_video_passes_with_required_pose_coverage(tmp_path):
 
     assert result.passed is True
     assert {f.angle for f in result.selected_frames} == {"front", "left", "right"}
+    aligned = cv2.imread(result.selected_frames[0].aligned_image_path)
+    assert aligned is not None
+    assert aligned.shape == (112, 112, 3)
     assert result.angle_coverage is not None
     assert result.angle_coverage.missing == []
 

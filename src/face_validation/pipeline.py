@@ -62,6 +62,17 @@ class ValidationPipeline:
     def buckets(self) -> BucketSet:
         return self._buckets
 
+    def reset(self) -> None:
+        """Clear all cross-frame state (motion baseline, pose smoothing).
+
+        Used when the next frame is unrelated to the last — e.g. processing a set
+        of independent enrollment photos, where image N's motion must not be
+        measured against image N-1's landmarks.
+        """
+        self._evaluator.reset()
+        self._pose_smoother.reset()
+        self._had_face = False
+
     def process(self, frame: Frame) -> FrameResult:
         timings: dict[str, float] = {}
 

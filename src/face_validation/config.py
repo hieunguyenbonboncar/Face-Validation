@@ -618,12 +618,8 @@ class PoseCaptureConfig:
         _check_keys(d, keys, set(), where)
         cfg = PoseCaptureConfig(
             side_min_abs_yaw_deg=_num(d, "side_min_abs_yaw_deg", where, default=25.0),
-            side_min_nose_offset_ratio=_num(
-                d, "side_min_nose_offset_ratio", where, default=0.0
-            ),
-            vertical_min_abs_pitch_deg=_num(
-                d, "vertical_min_abs_pitch_deg", where, default=20.0
-            ),
+            side_min_nose_offset_ratio=_num(d, "side_min_nose_offset_ratio", where, default=0.0),
+            vertical_min_abs_pitch_deg=_num(d, "vertical_min_abs_pitch_deg", where, default=20.0),
         )
         if cfg.side_min_abs_yaw_deg < 0.0:
             raise ConfigError(f"{where}.side_min_abs_yaw_deg: must be >= 0")
@@ -645,6 +641,154 @@ class VideoValidationConfig:
         return VideoValidationConfig(
             pose_capture=PoseCaptureConfig.from_dict(d.get("pose_capture", {}))
         )
+
+
+@dataclass(frozen=True)
+class EmbedConfig:
+    """Face embedding (ArcFace/MobileFaceNet) and recognition-match thresholds."""
+
+    model_path: str = "models/w600k_mbf.onnx"
+    model_name: str = "w600k_mbf"
+    providers: list[str] = field(default_factory=lambda: ["CPUExecutionProvider"])
+    intra_op_threads: int = 0
+    # Acceptance thresholds for match_templates: a query is accepted only when the
+    # top subject's best cosine >= min_similarity AND it beats the runner-up by
+    # min_margin. Starting values, unverified until Phase 5.
+    match_min_similarity: float = 0.35
+    match_min_margin: float = 0.05
+
+    @staticmethod
+    def from_dict(d: Any) -> EmbedConfig:
+        where = "embed"
+        keys = {
+            "model_path",
+            "model_name",
+            "providers",
+            "intra_op_threads",
+            "match_min_similarity",
+            "match_min_margin",
+        }
+        _check_keys(d, keys, set(), where)
+        cfg = EmbedConfig(
+            model_path=_text(d, "model_path", where, default="models/w600k_mbf.onnx"),
+            model_name=_text(d, "model_name", where, default="w600k_mbf"),
+            providers=_text_list(d, "providers", where, default=["CPUExecutionProvider"]),
+            intra_op_threads=_integer(d, "intra_op_threads", where, default=0),
+            match_min_similarity=_num(d, "match_min_similarity", where, default=0.35),
+            match_min_margin=_num(d, "match_min_margin", where, default=0.05),
+        )
+        if not -1.0 <= cfg.match_min_similarity <= 1.0:
+            raise ConfigError(f"{where}.match_min_similarity: must be in [-1, 1]")
+        # Cosine scores are in [-1, 1], so a margin can never exceed 2.0; a
+        # larger value would make every match fail forever.
+        if not 0.0 <= cfg.match_min_margin <= 2.0:
+            raise ConfigError(f"{where}.match_min_margin: must be in [0, 2]")
+        if cfg.intra_op_threads < 0:
+            raise ConfigError(f"{where}.intra_op_threads: must be >= 0")
+        if not cfg.model_path.strip():
+            raise ConfigError(f"{where}.model_path: must not be empty")
+        if not cfg.model_name.strip():
+            raise ConfigError(f"{where}.model_name: must not be empty")
+        return cfg
+
+
+@dataclass(frozen=True)
+class StoreConfig:
+    """Where enrolled face templates are persisted.
+
+    `sqlite` is the local default (a single file, no server). `memory` keeps
+    everything in RAM for tests. Qdrant can be added as a backend later without
+    touching callers, which is why this is an enum-like string, not a bool.
+    """
+
+    backend: str = "sqlite"
+    path: str = "data/templates.db"
+
+    @staticmethod
+    def from_dict(d: Any) -> StoreConfig:
+        where = "store"
+        _check_keys(d, {"backend", "path"}, set(), where)
+        cfg = StoreConfig(
+            backend=_text(d, "backend", where, default="sqlite"),
+            path=_text(d, "path", where, default="data/templates.db"),
+        )
+        if cfg.backend not in ("sqlite", "memory"):
+            raise ConfigError(f"{where}.backend: must be 'sqlite' or 'memory', got {cfg.backend!r}")
+        if cfg.backend == "sqlite" and not cfg.path.strip():
+            raise ConfigError(f"{where}.path: must not be empty for the sqlite backend")
+        return cfg
+
+
+@dataclass(frozen=True)
+class TrackerConfig:
+    """Temporal tracking + identity voting for live recognition.
+
+    A single frame's match is noisy; without smoothing the displayed name would
+    flicker. Faces are tracked across frames by box overlap, and each track's
+    identity is a majority vote over a short window, so a name only appears once
+    it is confirmed over several frames.
+    """
+
+    iou_match_threshold: float = 0.3
+    max_age_frames: int = 15
+    vote_window: int = 7
+    min_votes: int = 3
+
+    @staticmethod
+    def from_dict(d: Any) -> TrackerConfig:
+        where = "recognize.tracker"
+        keys = {"iou_match_threshold", "max_age_frames", "vote_window", "min_votes"}
+        _check_keys(d, keys, set(), where)
+        cfg = TrackerConfig(
+            iou_match_threshold=_num(d, "iou_match_threshold", where, default=0.3),
+            max_age_frames=_integer(d, "max_age_frames", where, default=15),
+            vote_window=_integer(d, "vote_window", where, default=7),
+            min_votes=_integer(d, "min_votes", where, default=3),
+        )
+        if not 0.0 < cfg.iou_match_threshold <= 1.0:
+            raise ConfigError(f"{where}.iou_match_threshold: must be in (0, 1]")
+        if cfg.max_age_frames < 1:
+            raise ConfigError(f"{where}.max_age_frames: must be >= 1")
+        if cfg.vote_window < 1:
+            raise ConfigError(f"{where}.vote_window: must be >= 1")
+        if not 1 <= cfg.min_votes <= cfg.vote_window:
+            raise ConfigError(f"{where}.min_votes: must be in [1, vote_window]")
+        return cfg
+
+
+@dataclass(frozen=True)
+class RecognizeConfig:
+    """Live multi-face recognition against the enrolled templates."""
+
+    min_det_score: float = 0.6
+    min_face_size_ratio: float = (
+        0.06  # lower than enroll: recognize passers-by, not just kiosk users
+    )
+    recognize_every_n: int = 1  # embed every Nth processed frame per face (perf throttle)
+    tracker: TrackerConfig = field(default_factory=TrackerConfig)
+
+    @staticmethod
+    def from_dict(d: Any) -> RecognizeConfig:
+        where = "recognize"
+        _check_keys(
+            d,
+            {"min_det_score", "min_face_size_ratio", "recognize_every_n", "tracker"},
+            set(),
+            where,
+        )
+        cfg = RecognizeConfig(
+            min_det_score=_num(d, "min_det_score", where, default=0.6),
+            min_face_size_ratio=_num(d, "min_face_size_ratio", where, default=0.06),
+            recognize_every_n=_integer(d, "recognize_every_n", where, default=1),
+            tracker=TrackerConfig.from_dict(d.get("tracker", {})),
+        )
+        if not 0.0 <= cfg.min_det_score <= 1.0:
+            raise ConfigError(f"{where}.min_det_score: must be in [0, 1]")
+        if cfg.min_face_size_ratio < 0.0:
+            raise ConfigError(f"{where}.min_face_size_ratio: must be >= 0")
+        if cfg.recognize_every_n < 1:
+            raise ConfigError(f"{where}.recognize_every_n: must be >= 1")
+        return cfg
 
 
 def _as_number(v: Any, where: str) -> float:
@@ -743,6 +887,9 @@ class AppConfig:
     enroll: EnrollConfig | None = None
     guide: GuideConfig | None = None
     video_validation: VideoValidationConfig = field(default_factory=VideoValidationConfig)
+    embed: EmbedConfig = field(default_factory=EmbedConfig)
+    store: StoreConfig = field(default_factory=StoreConfig)
+    recognize: RecognizeConfig = field(default_factory=RecognizeConfig)
     root: Path = PROJECT_ROOT
 
     def resolve_path(self, relative: str) -> Path:
@@ -766,7 +913,18 @@ def load_config(path: str | Path | None = None) -> AppConfig:
 
     _check_keys(
         data,
-        {"capture", "detector", "quality", "pose", "enroll", "guide", "video_validation"},
+        {
+            "capture",
+            "detector",
+            "quality",
+            "pose",
+            "enroll",
+            "guide",
+            "video_validation",
+            "embed",
+            "store",
+            "recognize",
+        },
         {"detector", "quality", "pose", "enroll", "guide"},
         "config root",
     )
@@ -779,5 +937,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         enroll=EnrollConfig.from_dict(data["enroll"]),
         guide=GuideConfig.from_dict(data["guide"]),
         video_validation=VideoValidationConfig.from_dict(data.get("video_validation", {})),
+        embed=EmbedConfig.from_dict(data.get("embed", {})),
+        store=StoreConfig.from_dict(data.get("store", {})),
+        recognize=RecognizeConfig.from_dict(data.get("recognize", {})),
         root=PROJECT_ROOT,
     )

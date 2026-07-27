@@ -281,3 +281,43 @@ def render(
         draw_bucket_strip(canvas, result, bucket_names or [])
     draw_score_bar(canvas, result)
     return canvas
+
+
+def render_recognition(image, tracked_faces, fps: float, template_count: int) -> np.ndarray:
+    """Draw recognition boxes + names for the live identify flow.
+
+    Green box with a name = confirmed identity; amber "?" = a face being embedded
+    but not yet matched/confirmed; grey = detected but too small to embed.
+    """
+    canvas = image.copy()
+    h, w = canvas.shape[:2]
+
+    for tf in tracked_faces:
+        x1, y1, x2, y2 = tf.bbox.as_int_tuple()
+        if tf.subject_id is not None:
+            color = _GREEN
+            label = f"{tf.subject_id}  {tf.score:.2f}"
+        elif tf.attempted:
+            color = _AMBER
+            label = "unknown"
+        else:
+            color = _GREY
+            label = ""
+
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+        if label:
+            (tw, th), _ = cv2.getTextSize(label, _FONT, 0.6, 2)
+            ly = y1 - 8 if y1 - 8 - th > 0 else y2 + th + 8
+            _draw_panel(canvas, x1, ly - th - 6, tw + 12, th + 12, alpha=0.6)
+            cv2.putText(canvas, label, (x1 + 6, ly), _FONT, 0.6, color, 2, cv2.LINE_AA)
+
+    identified = sum(1 for tf in tracked_faces if tf.subject_id is not None)
+    status = (
+        f"{fps:5.1f} FPS | faces {len(tracked_faces)} | identified {identified} "
+        f"| enrolled {template_count}"
+    )
+    _draw_panel(canvas, 8, 8, 380, 26)
+    _put(canvas, status, (16, 26), _GREEN if fps >= 15.0 else _AMBER, 0.45)
+    if template_count == 0:
+        _put(canvas, "no enrolled templates - run enrollment first", (16, 50), _AMBER, 0.5)
+    return canvas

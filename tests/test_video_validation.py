@@ -153,9 +153,7 @@ def test_video_passes_with_required_pose_coverage(tmp_path):
     results = [
         make_result(frames[0], "FRONTAL"),
         make_result(frames[1], "LEFT", yaw=left_yaw, pitch=left_pitch, nose_offset_ratio=-0.12),
-        make_result(
-            frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch, nose_offset_ratio=0.12
-        ),
+        make_result(frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch, nose_offset_ratio=0.12),
     ]
     processor = FakeProcessor(results, bucket_set)
 
@@ -207,9 +205,7 @@ def test_side_pose_must_be_deep_inside_bucket_to_be_selected(tmp_path):
     results = [
         make_result(frames[0], "FRONTAL"),
         make_result(frames[1], "LEFT", yaw=shallow_left_yaw, pitch=left.pitch_center),
-        make_result(
-            frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch, nose_offset_ratio=0.12
-        ),
+        make_result(frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch, nose_offset_ratio=0.12),
     ]
     processor = FakeProcessor(results, bucket_set)
 
@@ -247,6 +243,97 @@ def test_side_pose_with_centered_nose_is_not_selected(tmp_path):
 
     assert {f.angle for f in result.selected_frames} == {"front"}
     assert result.stats["poseFilteredFrames"] == 1
+
+
+class FakeEmbedder:
+    """Deterministic stand-in for the ONNX embedder: a face's embedding depends
+    only on its mean color, so identical crops embed identically."""
+
+    model_name = "fake"
+    embedding_dim = 8
+
+    def embed(self, aligned_face: np.ndarray) -> np.ndarray:
+        base = float(aligned_face.mean()) / 255.0
+        return np.array([base + i * 0.01 for i in range(8)], dtype=np.float32)
+
+
+def _passing_stream(cfg, tmp_path, embedder=None, store=None):
+    bucket_set = BucketSet.from_config(cfg.enroll.buckets)
+    left_yaw, left_pitch = bucket_center(bucket_set, "LEFT")
+    right_yaw, right_pitch = bucket_center(bucket_set, "RIGHT")
+    frames = [make_frame(i * 10, float(i)) for i in range(3)]
+    results = [
+        make_result(frames[0], "FRONTAL"),
+        make_result(frames[1], "LEFT", yaw=left_yaw, pitch=left_pitch, nose_offset_ratio=-0.12),
+        make_result(frames[2], "RIGHT", yaw=right_yaw, pitch=right_pitch, nose_offset_ratio=0.12),
+    ]
+    pose_capture = cfg.video_validation.pose_capture
+    settings = VideoValidationSettings(
+        output_dir=tmp_path,
+        side_min_abs_yaw_deg=pose_capture.side_min_abs_yaw_deg,
+        side_min_nose_offset_ratio=pose_capture.side_min_nose_offset_ratio,
+        vertical_min_abs_pitch_deg=pose_capture.vertical_min_abs_pitch_deg,
+    )
+    svc = FaceVideoValidationService(cfg, settings, embedder=embedder, store=store)
+    return svc.validate_stream(
+        FakeSource(frames),
+        metadata(),
+        processor=FakeProcessor(results, bucket_set),
+        request_id="enroll_test",
+        subject_id="student_42",
+    )
+
+
+def test_no_embedder_means_no_template(tmp_path):
+    cfg = load_config()
+    result = _passing_stream(cfg, tmp_path)
+    assert result.passed is True
+    assert result.enrolled_template is None
+
+
+def test_embedder_builds_template(tmp_path):
+    cfg = load_config()
+    result = _passing_stream(cfg, tmp_path, embedder=FakeEmbedder())
+    assert result.enrolled_template is not None
+    assert result.enrolled_template.embedding_dim == 8
+    assert result.enrolled_template.vector_count == len(result.selected_frames)
+    assert result.enrolled_template.persisted is False  # no store given
+    assert "enrolledTemplate" in result.to_dict()
+
+
+def test_passing_video_persists_template(tmp_path):
+    from face_validation.store import SqliteTemplateStore
+
+    cfg = load_config()
+    with SqliteTemplateStore(":memory:") as store:
+        result = _passing_stream(cfg, tmp_path, embedder=FakeEmbedder(), store=store)
+        assert result.enrolled_template.persisted is True
+        assert store.get("student_42") is not None
+
+
+def test_failing_video_does_not_persist(tmp_path):
+    from face_validation.store import SqliteTemplateStore
+
+    cfg = load_config()
+    bucket_set = BucketSet.from_config(cfg.enroll.buckets)
+    # Only FRONTAL -> RIGHT missing -> validation fails.
+    frames = [make_frame(0, 0.0)]
+    results = [make_result(frames[0], "FRONTAL")]
+    settings = VideoValidationSettings(output_dir=tmp_path)
+    with SqliteTemplateStore(":memory:") as store:
+        svc = FaceVideoValidationService(cfg, settings, embedder=FakeEmbedder(), store=store)
+        result = svc.validate_stream(
+            FakeSource(frames),
+            metadata(),
+            processor=FakeProcessor(results, bucket_set),
+            request_id="fail_test",
+            subject_id="student_99",
+        )
+        assert result.passed is False
+        # Template was built (for reporting) but NOT persisted.
+        assert result.enrolled_template is not None
+        assert result.enrolled_template.persisted is False
+        assert store.get("student_99") is None
 
 
 def test_metadata_errors_are_reported_with_content_errors(tmp_path):

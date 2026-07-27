@@ -5,6 +5,126 @@ kèm lý do và số liệu. Mới nhất ở trên.
 
 ---
 
+## 2026-07-23 — Endpoint enroll bằng ảnh (POST /api/v1/face-image/enroll)
+
+Bổ sung endpoint nhận **1 hoặc nhiều ảnh** để tạo dữ liệu khuôn mặt học sinh (song song với endpoint video).
+
+**Tái dùng ValidationPipeline cho chất lượng** — mỗi ảnh qua đúng bộ gate như frame video (nhất quán
+tiêu chuẩn). Nhưng ảnh rời rạc nên phải `pipeline.reset()` **giữa mỗi ảnh**: pipeline có state
+xuyên-frame (motion tracker, pose smoother median). Không reset thì ảnh 2 bị đo motion so với landmark
+ảnh 1 → gate motion loại oan. Đã thêm `ValidationPipeline.reset()`.
+
+**Báo cáo từng ảnh** — response `images[]` nói rõ mỗi ảnh accepted hay lý do bị loại
+(`NO_FACE` / `MULTIPLE_FACES` / `LOW_QUALITY:<gate>` / `UNREADABLE`) để app bảo user chụp lại đúng ảnh nào,
+thay vì fail cả batch mù mờ. Cổng persist giống hệt video: chỉ ghi khi đủ ảnh đạt + có student_id.
+
+**Sửa circular import:** thêm endpoint làm lộ vòng ẩn `pipeline → enroll.buckets → enroll/__init__ →
+session → pipeline.FrameResult`. `session.py` chỉ dùng `FrameResult` làm type annotation nên chuyển
+import đó vào `TYPE_CHECKING` (đã có `from __future__ import annotations`) → cắt vòng, không đổi API.
+
+**Review Codex — 4 điểm hardening cho endpoint public, đã sửa:**
+| # | Vấn đề | Sửa |
+|---|--------|-----|
+| 1 | Đọc hết file rồi mới check size; check số lượng sau khi decode hết | Chặn `len(images)` trước vòng lặp; đọc từng file theo chunk, abort 413 khi vượt |
+| 2 | Kích thước ảnh sau decode không giới hạn (decompression bomb) | Cap `MAX_IMAGE_PIXELS` (~50MP) ngay sau imdecode |
+| 3 | `student_id` toàn khoảng trắng → persist dưới id rác | Strip ở API, 422 nếu rỗng |
+| 4 | Store cache không đóng khi app shutdown | Thêm FastAPI `lifespan` đóng store + clear cache (guard chịu được test patch) |
+
+---
+
+## 2026-07-23 — Luồng nhận diện live camera (recognize/)
+
+PROJECT.md coi face recognition là "module riêng, dùng lại vector DB". User yêu cầu làm luôn phần
+nhận diện **live camera** (điểm danh lúc lên/xuống xe), nên thêm package `recognize/`.
+
+**Khác enrollment ở 2 điểm định hình thiết kế:**
+1. **Nhiều mặt cùng lúc** — không có gate `max_faces==1`, không chọn primary; mỗi mặt nhận diện độc lập.
+2. **Template load 1 lần, không query mỗi frame** — `store.match()` deserialize cả DB mỗi lần gọi,
+   chấp nhận được cho API thỉnh thoảng nhưng thảm hoạ ở 20 FPS. `FaceRecognizer` snapshot template
+   vào RAM lúc khởi tạo, match trên list đó; `set_templates()` refresh sau khi có enroll mới.
+
+**Ổn định danh tính bằng tracking + bỏ phiếu (`tracker.py`):** match từng frame rất nhiễu (frame biên
+match nhầm/không match). `FaceTracker` bám mặt qua các frame bằng **IoU greedy**, mỗi track bỏ phiếu
+danh tính trên cửa sổ `vote_window`; tên chỉ hiện khi một người thắng ≥ `min_votes`. Nhờ vậy:
+- Tên không nhấp nháy: cần 3 phiếu (mặc định) mới khoá.
+- Không mất tên vì 1 frame xấu: 1 phiếu None/nhầm vẫn thua đa số cũ.
+- Frame bị throttle (`recognize_every_n`, `detect_only`) **không bỏ phiếu** (attempted=False) → chỉ bám
+  box, giữ danh tính đã có, không xác nhận thêm.
+
+**Kiến trúc tương xứng enrollment:** `RecognitionEngine.process(frame)` là bản đối xứng của
+`EnrollSession.update()` — giữ toàn bộ state, UI không quyết định gì. Tracking cố tình đơn giản
+(IoU greedy, không Kalman/Hungarian): đủ khi người lên xe lần lượt, không phải đám đông chen chúc.
+
+**Kiểm chứng:** enroll lena+messi vào SQLite → nhận diện qua engine: frame 0-1 chưa đủ phiếu (None),
+frame 2+ khoá "lena" score 0.993. Khác người vẫn tách bạch (đã đo 0.03 trước đó).
+
+Chạy: `python tools/recognize_live.py` (đọc template từ store đã cấu hình).
+
+---
+
+## 2026-07-23 — Phase 4: đổi hướng sang multi-vector template, embedder ArcFace
+
+**Phát hiện khi bắt đầu Phase 4:** branch `api` đã có sẵn (từ commit trước) một hướng **khác ROADMAP**:
+- `embed/align.py` + `embed/template.py`: **multi-vector template** — giữ N embedding mỗi người,
+  match bằng cosine **tốt nhất** trên các vector + kiểm tra **margin** so với người thứ nhì.
+  Serialize JSON (camelCase) cho FastAPI (`api/main.py`) nhận **video upload** từ app mobile.
+- `video_validation.py`: chấm chất lượng cả clip, dùng lại chính pipeline/collector/selector Phase 0-3.
+
+**Quyết định:** đi theo hướng multi-vector template có sẵn, **không** áp Qdrant + `consistency.py`
+single-vector như ROADMAP gốc. Lý do:
+1. Multi-vector match-best-of-N robust hơn cho nhận diện đa góc (đúng mục tiêu dự án) so với
+   single-vector + averaging.
+2. Hướng này đã được commit + có test (`test_embed_template.py`, `test_video_validation.py`); áp Qdrant
+   lên sẽ trùng/đè.
+3. `match_templates` với `min_margin` **thay thế vai trò** của consistency check: người lạ cho score
+   thấp / margin nhỏ → NO MATCH.
+
+**Việc thực sự thiếu (đã làm ở Phase 4 này):** chưa có **embedder cụ thể** — chỉ có `FaceEmbedder`
+Protocol + `FakeEmbedder` test. Đã viết `embed/onnx_embedder.py` (`OnnxFaceEmbedder` chạy
+`w600k_mbf.onnx`) + config `embed` + `tools/verify_enrollment.py`.
+
+**Template ArcFace để trong CODE, không config.** `ARC_FACE_REFERENCE_LANDMARKS` (5 điểm chuẩn 112×112)
+là hằng số gắn với cách model được **huấn luyện** — sửa nó không "chỉnh" gì mà âm thầm phá mọi embedding.
+Khác với `pose.model_points` (xấp xỉ, để config được). Nên template align nằm trong `align.py` kèm cảnh báo.
+
+**Số đo kiểm chứng:** cùng ảnh cosine 1.0000; xoay 15° 0.9484 (align chuẩn hoá xoay đúng);
+lena vs messi 0.0323. verify_enrollment: query ảnh xoay 12° → match đúng người, margin 0.88–0.95.
+
+### Review Codex — 3 bug xác nhận, đã sửa + test hồi quy
+
+| # | Bug | Sửa |
+|---|-----|-----|
+| 1 | `build_embedder(EmbedConfig())` không resolver → dùng path tương đối theo cwd, chạy sai chỗ là FileNotFound | Không resolver thì resolve theo `PROJECT_ROOT`, không theo cwd |
+| 2 | `match_min_margin` chỉ check `>=0`, đặt 3.0 vẫn load → match không bao giờ đậu (cosine margin tối đa 2.0) | Validate `0 <= margin <= 2` |
+| 3 | `model_path`/`model_name` rỗng vẫn load, fail sâu bên trong lúc dựng model | Chặn rỗng ngay trong `EmbedConfig.from_dict` |
+
+Codex cũng gợi ý: cấm input float (chỉ nhận uint8, tránh chuẩn hoá sai âm thầm) và **pin preprocessing**
+bằng test (BGR→RGB + (v-127.5)/127.5). Đã tách `preprocess()` public + test `test_channel_order_and_normalization`.
+
+**Đã chốt (user):** storage local dùng **SQLite** (Docker để dành Qdrant sau), và nối embedder vào
+**video upload API** (không phải live webcam session).
+
+### 2026-07-23 (tiếp) — SQLite store + nối embedder vào video API
+
+- `store/`: `TemplateStore` (ABC, có `match()` mặc định dùng `match_templates` trên `all()`) +
+  `SqliteTemplateStore` (1 row/subject, template lưu JSON qua `to_dict/from_dict`) + `open_store(cfg)`.
+  Backend `sqlite` (file) hoặc `memory` (test, dùng `:memory:`). Config `store` section.
+  **Match làm ở tầng ABC**, không per-backend: quy mô 1 xe (vài trăm người) load hết + so bằng numpy là đủ;
+  Qdrant sau này override `match()` khi cần ANN thật.
+- `video_validation._enroll`: build multi-vector template từ frame đã chọn → **upsert CHỈ khi
+  `passed AND subject_id AND store`**. Video fail hoặc không có student_id thì build template để báo cáo
+  (đếm vector/dim) nhưng **không ghi đè** template tốt đã có. `api/main.py` dựng embedder+store 1 lần (lru_cache).
+- Kiểm chứng chuỗi thật: persist 2 template vào file SQLite → đóng → mở lại → query lena xoay 12° →
+  match đúng, score 0.9533.
+
+**Review Codex — 1 bug thật:** connection SQLite dùng chung cho API đa luồng chưa được serialize
+(`check_same_thread=False` chỉ *cho phép* cross-thread, không *phối hợp*). Đã thêm `threading.RLock`
+bọc mọi thao tác DB. Codex xác nhận các cổng persistence khác đều đúng (fail/không-subject không ghi).
+
+**Còn treo:** nối embedder vào `enroll.session` (live webcam) PROCESSING; Qdrant backend khi scale nhiều xe.
+
+---
+
 ## 2026-07-22 — Phase 3: state machine, event, và review Codex
 
 **Kiến trúc event — trả về value, không callback.** PROJECT.md nói "pipeline phát event, UI subscribe".

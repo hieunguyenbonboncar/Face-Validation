@@ -18,6 +18,7 @@ from face_validation.capture.base import FrameSource
 from face_validation.capture.video_file import VideoFileSource
 from face_validation.config import AppConfig
 from face_validation.embed.align import align_face
+from face_validation.embed.template import TemplateBuildInput, build_multi_vector_template
 from face_validation.enroll.buckets import NO_BUCKET, BucketSet
 from face_validation.enroll.collector import BucketCollector, CapturedFrame
 from face_validation.enroll.selector import select_frames
@@ -102,6 +103,28 @@ class AngleCoverage:
 
 
 @dataclass(frozen=True)
+class EnrolledTemplate:
+    """Summary of the face template built (and maybe persisted) from a video."""
+
+    subject_id: str | None
+    model_name: str
+    embedding_dim: int
+    vector_count: int
+    angles: list[str]
+    persisted: bool
+
+    def to_dict(self) -> dict:
+        return {
+            "subjectId": self.subject_id,
+            "modelName": self.model_name,
+            "embeddingDim": self.embedding_dim,
+            "vectorCount": self.vector_count,
+            "angles": list(self.angles),
+            "persisted": self.persisted,
+        }
+
+
+@dataclass(frozen=True)
 class VideoValidationResult:
     request_id: str
     passed: bool
@@ -113,6 +136,7 @@ class VideoValidationResult:
     warnings: list[ValidationIssue] = field(default_factory=list)
     angle_coverage: AngleCoverage | None = None
     stats: dict[str, float | int] = field(default_factory=dict)
+    enrolled_template: EnrolledTemplate | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -128,6 +152,9 @@ class VideoValidationResult:
                 self.angle_coverage.to_dict() if self.angle_coverage is not None else None
             ),
             "stats": dict(self.stats),
+            "enrolledTemplate": (
+                self.enrolled_template.to_dict() if self.enrolled_template is not None else None
+            ),
         }
 
 
@@ -168,13 +195,20 @@ class FaceVideoValidationService:
         settings: VideoValidationSettings | None = None,
         *,
         pipeline_factory=None,
+        embedder=None,
+        store=None,
     ) -> None:
         self._cfg = cfg
         self._settings = settings or VideoValidationSettings()
         self._pipeline_factory = pipeline_factory or self._default_pipeline_factory
+        # Both optional: without an embedder the service only validates (Phase 3
+        # behavior); with one it also builds a multi-vector template, and with a
+        # store it persists that template when the video passes.
+        self._embedder = embedder
+        self._store = store
 
     def validate_file(
-        self, path: str | Path, *, request_id: str | None = None
+        self, path: str | Path, *, request_id: str | None = None, subject_id: str | None = None
     ) -> VideoValidationResult:
         request_id = request_id or _new_request_id()
         try:
@@ -202,6 +236,7 @@ class FaceVideoValidationService:
             metadata,
             processor=processor,
             request_id=request_id,
+            subject_id=subject_id,
         )
 
     def validate_stream(
@@ -211,6 +246,7 @@ class FaceVideoValidationService:
         *,
         processor: FrameProcessor,
         request_id: str | None = None,
+        subject_id: str | None = None,
     ) -> VideoValidationResult:
         request_id = request_id or _new_request_id()
         settings = self._settings
@@ -325,6 +361,7 @@ class FaceVideoValidationService:
         }
         score = _quality_score(selected, sampled, face_frames, coverage)
         passed = not errors
+        enrolled = self._enroll(subject_id, request_id, selected, passed=passed)
         return VideoValidationResult(
             request_id=request_id,
             passed=passed,
@@ -336,10 +373,56 @@ class FaceVideoValidationService:
             warnings=warnings,
             angle_coverage=coverage,
             stats=stats,
+            enrolled_template=enrolled,
         )
 
     def _default_pipeline_factory(self) -> ValidationPipeline:
         return ValidationPipeline(self._cfg, force_full_metrics=True)
+
+    def _enroll(
+        self,
+        subject_id: str | None,
+        request_id: str,
+        selected: list[CapturedFrame],
+        *,
+        passed: bool,
+    ) -> EnrolledTemplate | None:
+        """Embed the selected frames into a multi-vector template.
+
+        Persistence is gated on `passed` and a real `subject_id`: a video that
+        failed validation must never overwrite a good enrolled template, and a
+        validate-only request (no subject) is embedded for reporting but not
+        stored. The template's own subject_id falls back to request_id so the
+        object is always well-formed even when not persisted.
+        """
+        if self._embedder is None or not selected:
+            return None
+
+        frames = [
+            TemplateBuildInput(
+                image=frame.image,
+                landmarks=frame.landmarks,
+                angle=_bucket_to_angle(frame.bucket),
+                quality_score=float(frame.score),
+                timestamp_ms=int(round(frame.timestamp * 1000)),
+            )
+            for frame in selected
+        ]
+        template = build_multi_vector_template(subject_id or request_id, frames, self._embedder)
+
+        persisted = False
+        if passed and subject_id and self._store is not None:
+            self._store.upsert(template)
+            persisted = True
+
+        return EnrolledTemplate(
+            subject_id=subject_id,
+            model_name=template.model_name,
+            embedding_dim=template.embedding_dim,
+            vector_count=len(template.vectors),
+            angles=[v.angle for v in template.vectors],
+            persisted=persisted,
+        )
 
     def _write_selected_frames(
         self, request_id: str, selected: list[CapturedFrame]
@@ -401,9 +484,7 @@ def _metadata_errors(
 ) -> list[ValidationIssue]:
     errors: list[ValidationIssue] = []
     if metadata.frame_count <= 0:
-        errors.append(
-            ValidationIssue("VIDEO_EMPTY", "Video has no readable frames.", "critical")
-        )
+        errors.append(ValidationIssue("VIDEO_EMPTY", "Video has no readable frames.", "critical"))
     if metadata.duration_seconds < settings.min_duration_seconds:
         errors.append(
             ValidationIssue(
@@ -554,9 +635,7 @@ def _nose_x_offset_ratio(result: FrameResult) -> float:
     if result.primary is None or result.primary.interocular < 1e-3:
         return 0.0
     landmarks = result.primary.landmarks
-    eye_mid_x = 0.5 * (
-        float(landmarks[LMK_LEFT_EYE][0]) + float(landmarks[LMK_RIGHT_EYE][0])
-    )
+    eye_mid_x = 0.5 * (float(landmarks[LMK_LEFT_EYE][0]) + float(landmarks[LMK_RIGHT_EYE][0]))
     nose_x = float(landmarks[LMK_NOSE][0])
     return (nose_x - eye_mid_x) / result.primary.interocular
 
@@ -582,9 +661,7 @@ def _dominant_gate_errors(
         elif gate == "roll":
             errors.append(ValidationIssue("FACE_ROLL_TOO_HIGH", "Head roll is too high."))
         elif gate == "motion":
-            errors.append(
-                ValidationIssue("CAMERA_OR_SUBJECT_MOVING", "Face motion is too high.")
-            )
+            errors.append(ValidationIssue("CAMERA_OR_SUBJECT_MOVING", "Face motion is too high."))
         elif gate == "sharpness":
             errors.append(ValidationIssue("FACE_BLURRY", "Face is blurry in many frames."))
         elif gate == "brightness":

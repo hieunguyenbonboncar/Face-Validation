@@ -30,6 +30,19 @@ Phím trong cửa sổ demo: `q`/`ESC` thoát · `space` tạm dừng · `s` lư
 Ở chế độ `--enroll`: đưa mặt vào vòng tròn, làm theo hướng dẫn trên đầu màn hình
 ("Slowly turn left"...), thanh dưới đáy hiện tiến trình từng bucket. Xong sẽ báo "Enrollment complete".
 
+## Nhận diện live camera
+
+Nhận diện nhiều mặt real-time, đối chiếu template đã enroll trong store:
+
+```bash
+python tools/recognize_live.py                 # webcam
+python tools/recognize_live.py --video clip.mp4 --loop
+```
+
+Box xanh + tên = đã xác nhận danh tính (sau vài frame bỏ phiếu); vàng "unknown" = có embed nhưng
+không khớp ai; xám = mặt quá nhỏ, bỏ qua. Cần enroll người trước (qua API video hoặc
+`verify_enrollment.py`) để store có template.
+
 ## FastAPI video upload service
 
 ```bash
@@ -52,6 +65,35 @@ Form fields:
 | `capture_purpose` | no | Defaults to `bus_attendance`, echoed in the response |
 
 Selected frames are written under `data/validated_frames/<requestId>/`, which is ignored by git because the images contain biometric data.
+
+Khi video đạt chuẩn và có `student_id`, service embed các frame đã chọn thành **multi-vector template**
+và lưu vào store (SQLite). Response có thêm trường `enrolledTemplate`.
+
+### Enroll bằng ảnh (1 hoặc nhiều hình)
+
+**Trang chọn file cho người dùng:** mở `http://localhost:8000/enroll` trên trình duyệt — có sẵn ô
+`student_id`, nút chọn nhiều ảnh (kéo-thả được), và hiện kết quả từng ảnh sau khi submit. Không cần curl.
+
+Hoặc gọi API trực tiếp:
+
+```http
+POST /api/v1/face-image/enroll
+Content-Type: multipart/form-data
+```
+
+| Field | Required | Meaning |
+|---|---:|---|
+| `images` | yes | Một hoặc nhiều ảnh (`.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`) |
+| `student_id` | yes | Định danh học sinh; template được lưu theo id này |
+
+```bash
+curl -X POST http://localhost:8000/api/v1/face-image/enroll \
+  -F "images=@a.jpg" -F "images=@b.jpg" -F "student_id=student_42"
+```
+
+Mỗi ảnh qua đúng bộ quality gate như frame video. Response `images[]` báo từng ảnh accepted hay lý do
+bị loại (`NO_FACE` / `MULTIPLE_FACES` / `LOW_QUALITY:<gate>` / `UNREADABLE`); template chỉ lưu khi đủ
+số ảnh đạt (mặc định ≥ 1) và không bao giờ ghi đè bằng batch hỏng.
 
 Pose capture thresholds are configurable in `config/default.yaml`:
 

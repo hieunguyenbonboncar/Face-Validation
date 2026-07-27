@@ -90,21 +90,33 @@ xác nhận được** bằng webcam thật — đặc biệt là dấu yaw/guid
 
 ---
 
-## Phase 4 — Embedding & vector store
+## Phase 4 — Embedding & nhận diện
 
-**Mục tiêu:** dữ liệu đi vào Qdrant, truy vấn lại được.
+**Mục tiêu:** ra được embedding, match đúng người, có margin rõ.
 
-- [ ] `embed/arcface.py`: align mặt bằng 5 landmarks (similarity transform → 112×112) + ArcFace ONNX → 512-D, L2 normalize
-- [ ] `enroll/consistency.py`: ma trận cosine giữa các embedding, hủy session nếu có cặp dưới ngưỡng
-- [ ] `store/qdrant_store.py`: upsert embedding + metadata (passenger_id, session_id, bucket, quality_score, timestamp, đường dẫn ảnh gốc)
-- [ ] Chạy Qdrant local bằng Docker; script khởi tạo collection
-- [ ] `tools/verify_enrollment.py`: enroll người A, sau đó đưa mặt A và mặt B vào, in ra similarity
+> ⚠️ **Hướng đã đổi so với bản gốc.** Branch `api` chọn **multi-vector template** (giữ N embedding
+> mỗi người, match theo cosine tốt nhất + margin, serialize JSON cho API upload video) **thay cho**
+> Qdrant single-vector + consistency check. Xem DECISIONS 2026-07-23.
 
-**DoD:** enroll 3 người khác nhau. Truy vấn với ảnh mới của từng người luôn trả về đúng người đó,
-với khoảng cách rõ rệt so với người xếp thứ hai.
+- [x] `embed/align.py`: align 5 landmarks → 112×112 (đã có từ trước; **đã thêm test kiểm chứng hình học**)
+- [x] `embed/onnx_embedder.py`: `OnnxFaceEmbedder` chạy `w600k_mbf.onnx` → 512-D (implement `FaceEmbedder`)
+- [x] `embed/template.py`: multi-vector template + `match_templates` (margin) — **thay cho** `consistency.py`
+- [x] `tools/verify_enrollment.py`: enroll theo thư mục/người, query, in match + score + margin
+- [x] Ngưỡng match trong config (`embed.match_min_similarity`, `match_min_margin`)
+- [x] **Storage**: `store/` — `TemplateStore` (ABC) + `SqliteTemplateStore` + `open_store`; config `store` (sqlite/memory)
+- [x] **Nối embedder vào video upload API**: `video_validation._enroll` build multi-vector template từ frame đã chọn, upsert vào SQLite khi video pass + có student_id; `api/main.py` dựng embedder+store
+- [ ] `enroll.session` (live webcam) PROCESSING chưa nối embedder — *chỉ video API enroll, live demo vẫn chỉ chọn frame*
+- [ ] Qdrant backend (Docker đã bật) — *để sau, khi cần scale nhiều xe*
 
-> ⚠️ Bước **align mặt** là chỗ dễ sai nhất và sai âm thầm. Nếu similarity thấp bất thường,
-> nghi ngờ align trước khi nghi ngờ model.
+**DoD:** enroll nhiều người, query ảnh mới trả về đúng người với margin rõ.
+
+**Trạng thái DoD:** đã chứng minh với 2 người (lena/messi) + ảnh query xoay 12°: match đúng,
+score ~0.92-0.95, margin ~0.88-0.95 so với người thứ nhì. Kiểm chứng embedder: cùng ảnh 1.0000,
+xoay 15° 0.9484 (align chuẩn hoá xoay), khác người 0.0323. **Đủ 3+ người trên dataset thật** cần
+user cung cấp ảnh.
+
+> ⚠️ Bước **align mặt** là chỗ dễ sai nhất và sai âm thầm — đã khoá bằng test đánh dấu điểm
+> (`test_landmarks_map_onto_template`) và test pin preprocessing (BGR→RGB, (v-127.5)/127.5).
 
 ---
 

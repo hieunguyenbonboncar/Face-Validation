@@ -22,6 +22,7 @@ PROCESSING is its own step rather than folded into CAPTURING.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from face_validation.config import AppConfig
 from face_validation.enroll.buckets import NO_BUCKET, BucketSet
@@ -42,7 +43,11 @@ from face_validation.events import (
     SessionUpdate,
     StateChanged,
 )
-from face_validation.pipeline import FrameResult
+
+if TYPE_CHECKING:
+    # Only a type annotation here. Importing it at runtime would form a cycle:
+    # pipeline -> enroll.buckets -> enroll/__init__ -> session -> pipeline.
+    from face_validation.pipeline import FrameResult
 
 
 @dataclass

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Enroll khuôn mặt học sinh</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      max-width: 640px; margin: 0 auto; padding: 24px; line-height: 1.5;
+    }
+    h1 { font-size: 1.4rem; }
+    label { display: block; font-weight: 600; margin: 16px 0 6px; }
+    input[type=text] {
+      width: 100%; padding: 10px 12px; font-size: 1rem;
+      border: 1px solid #8888; border-radius: 8px; background: transparent; color: inherit;
+    }
+    .drop {
+      border: 2px dashed #8888; border-radius: 12px; padding: 28px 16px;
+      text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .drop.drag { border-color: #4a9; background: #4a91; }
+    .drop input { display: none; }
+    .files { margin: 12px 0 0; padding: 0; list-style: none; font-size: .9rem; }
+    .files li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+    .files img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+    button {
+      margin-top: 20px; width: 100%; padding: 12px; font-size: 1rem; font-weight: 600;
+      border: 0; border-radius: 8px; background: #2d7; color: #052; cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    #result { margin-top: 24px; }
+    .ok { color: #2a8; } .bad { color: #d55; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .9rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8883; }
+    pre { background: #8881; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: .8rem; }
+    .hint { color: #888; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>Enroll khuôn mặt học sinh</h1>
+  <p class="hint">Chọn 1 hoặc nhiều ảnh chân dung rõ mặt (mỗi ảnh 1 người). Ảnh không đạt sẽ được báo lý do.</p>
+
+  <form id="form">
+    <label for="student_id">Mã học sinh (student_id)</label>
+    <input type="text" id="student_id" name="student_id" placeholder="vd: student_42" required />
+
+    <label>Ảnh khuôn mặt</label>
+    <div class="drop" id="drop">
+      <div>Bấm để chọn ảnh, hoặc kéo-thả vào đây</div>
+      <div class="hint">.jpg .jpeg .png .bmp .webp — tối đa 15 ảnh</div>
+      <input type="file" id="images" name="images" accept="image/*" multiple />
+    </div>
+    <ul class="files" id="fileList"></ul>
+
+    <button type="submit" id="submit" disabled>Enroll</button>
+  </form>
+
+  <div id="result"></div>
+
+  <script>
+    const drop = document.getElementById('drop');
+    const input = document.getElementById('images');
+    const fileList = document.getElementById('fileList');
+    const submit = document.getElementById('submit');
+    const form = document.getElementById('form');
+    const result = document.getElementById('result');
+
+    drop.addEventListener('click', () => input.click());
+    ['dragover', 'dragenter'].forEach(e =>
+      drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach(e =>
+      drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('drag'); }));
+    drop.addEventListener('drop', ev => { input.files = ev.dataTransfer.files; renderFiles(); });
+    input.addEventListener('change', renderFiles);
+
+    function renderFiles() {
+      fileList.innerHTML = '';
+      const files = [...input.files];
+      for (const f of files) {
+        const li = document.createElement('li');
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(f);
+        const span = document.createElement('span');
+        span.textContent = `${f.name} (${(f.size / 1024).toFixed(0)} KB)`;
+        li.append(img, span);
+        fileList.append(li);
+      }
+      submit.disabled = files.length === 0;
+    }
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      submit.disabled = true;
+      submit.textContent = 'Đang xử lý...';
+      result.innerHTML = '';
+
+      const fd = new FormData();
+      fd.append('student_id', document.getElementById('student_id').value);
+      for (const f of input.files) fd.append('images', f);
+
+      try {
+        const res = await fetch('/api/v1/face-image/enroll', { method: 'POST', body: fd });
+        const body = await res.json();
+        renderResult(res.status, body);
+      } catch (e) {
+        result.innerHTML = `<p class="bad">Lỗi kết nối: ${e}</p>`;
+      } finally {
+        submit.disabled = false;
+        submit.textContent = 'Enroll';
+      }
+    });
+
+    function renderResult(status, body) {
+      if (body.detail) {
+        result.innerHTML = `<p class="bad">Bị từ chối (${status}): ${body.detail.code} — ${body.detail.message}</p>`;
+        return;
+      }
+      const passed = body.passed;
+      let html = `<h3 class="${passed ? 'ok' : 'bad'}">${passed ? '✓ Enroll thành công' : '✗ Chưa enroll'}</h3>`;
+      html += `<p>${body.summary || ''}</p>`;
+      if (body.images && body.images.length) {
+        html += '<table><tr><th>Ảnh</th><th>Kết quả</th><th>Góc</th></tr>';
+        for (const img of body.images) {
+          const ok = img.accepted;
+          html += `<tr><td>${img.filename}</td>` +
+            `<td class="${ok ? 'ok' : 'bad'}">${ok ? 'OK' : img.reason}</td>` +
+            `<td>${img.angle || '-'}</td></tr>`;
+        }
+        html += '</table>';
+      }
+      if (body.enrolledTemplate) {
+        const t = body.enrolledTemplate;
+        html += `<p class="hint">Template: ${t.vectorCount} vector · dim ${t.embeddingDim} · ` +
+          `${t.persisted ? 'đã lưu' : 'chưa lưu'}</p>`;
+      }
+      html += `<details><summary class="hint">JSON đầy đủ</summary><pre>${JSON.stringify(body, null, 2)}</pre></details>`;
+      result.innerHTML = html;
+    }
+  </script>
+</body>
+</html>

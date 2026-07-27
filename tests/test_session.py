@@ -200,13 +200,9 @@ class TestCapturing:
         # Fill FRONTAL with deliberately weak, distinct frames.
         for i in range(capacity):
             ts += 0.5
-            s.update(
-                make_result(ts=ts, bucket="FRONTAL", score=0.30, lmk_shift=i * 40 + 40)
-            )
+            s.update(make_result(ts=ts, bucket="FRONTAL", score=0.30, lmk_shift=i * 40 + 40))
         assert any(p.name == "FRONTAL" and p.filled for p in s._progress())
-        weakest_before = min(
-            f.score for f in s._collector.all_captured() if f.bucket == "FRONTAL"
-        )
+        weakest_before = min(f.score for f in s._collector.all_captured() if f.bucket == "FRONTAL")
         assert weakest_before == pytest.approx(0.30)
         # A much better frontal frame arrives while other buckets are unfilled.
         ts += 0.5

@@ -233,6 +233,33 @@ class TestGuideValidation:
         assert cfg.guide.fill_max == pytest.approx(1.1)
 
 
+class TestEmbedValidation:
+    def test_margin_above_two_rejected(self, tmp_path, raw):
+        data = copy.deepcopy(raw)
+        data.setdefault("embed", {})["match_min_margin"] = 3.0
+        with pytest.raises(ConfigError, match="match_min_margin"):
+            write_and_load(tmp_path, data)
+
+    def test_blank_model_path_rejected(self, tmp_path, raw):
+        data = copy.deepcopy(raw)
+        data.setdefault("embed", {})["model_path"] = ""
+        with pytest.raises(ConfigError, match="model_path"):
+            write_and_load(tmp_path, data)
+
+    def test_similarity_out_of_range_rejected(self, tmp_path, raw):
+        data = copy.deepcopy(raw)
+        data.setdefault("embed", {})["match_min_similarity"] = 1.5
+        with pytest.raises(ConfigError, match="match_min_similarity"):
+            write_and_load(tmp_path, data)
+
+    def test_defaults_when_absent(self, tmp_path, raw):
+        data = copy.deepcopy(raw)
+        data.pop("embed", None)
+        cfg = write_and_load(tmp_path, data)
+        assert cfg.embed.model_name == "w600k_mbf"
+        assert cfg.embed.model_path == "models/w600k_mbf.onnx"
+
+
 class TestCaptureValidation:
     def test_bad_fourcc_length_rejected(self):
         with pytest.raises(ConfigError, match="fourcc"):

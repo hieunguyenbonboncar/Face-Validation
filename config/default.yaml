@@ -31,7 +31,7 @@ quality:
     min_sharpness: 40.0 # var(Laplacian) trên crop đã chuẩn hoá về 112x112
     brightness_min: 50.0 # mean luma của vùng mặt
     brightness_max: 200.0
-    max_motion: 1.5 # đơn vị: khoảng-cách-hai-mắt trên giây (xem metrics.py)
+    max_motion: 3.0 # đơn vị: khoảng-cách-hai-mắt trên giây (xem metrics.py)
 
   # ── Tầng 2: chuẩn hoá từng metric về [0,1] ──
   normalize:
@@ -116,6 +116,38 @@ video_validation:
     side_min_abs_yaw_deg: 25.0 # LEFT/RIGHT cần |yaw| >= ngưỡng này
     side_min_nose_offset_ratio: 0.08 # lệch ngang của mũi / khoảng cách 2 mắt
     vertical_min_abs_pitch_deg: 11.0 # UP/DOWN cần |pitch| >= ngưỡng này
+
+embed:
+  # Model nhận diện (ArcFace/MobileFaceNet ONNX) → vector 512-D. align.py căn mặt
+  # về 112x112 trước khi đưa vào đây.
+  model_path: models/w600k_mbf.onnx
+  model_name: w600k_mbf
+  providers: [CPUExecutionProvider]
+  intra_op_threads: 0
+  # Ngưỡng chấp nhận khi match_templates: query chỉ được nhận khi cosine tốt nhất
+  # >= min_similarity VÀ hơn người thứ nhì ít nhất min_margin.
+  # GIÁ TRỊ KHỞI ĐIỂM — chưa xác minh, Phase 5 sẽ tinh chỉnh bằng dữ liệu thật.
+  match_min_similarity: 0.35
+  match_min_margin: 0.05
+
+store:
+  # Nơi lưu template khuôn mặt đã enroll. `sqlite` là mặc định khi chạy local
+  # (một file, không cần server). `memory` cho test. Qdrant có thể thêm sau.
+  backend: sqlite
+  path: data/templates.db # dữ liệu sinh trắc học — đã bị .gitignore loại trừ
+
+recognize:
+  # Nhận diện nhiều mặt real-time từ camera, đối chiếu template đã enroll.
+  # Ngưỡng match dùng chung với embed.match_min_similarity / match_min_margin.
+  min_det_score: 0.6 # bỏ qua mặt detector không chắc
+  min_face_size_ratio: 0.06 # nhỏ hơn enroll (nhận cả người đi ngang, không chỉ đứng sát)
+  recognize_every_n: 1 # embed mỗi N frame/mặt (tăng lên để giảm tải CPU nếu cần)
+  tracker:
+    # Bám mặt qua các frame + bỏ phiếu danh tính, tránh tên nhấp nháy.
+    iou_match_threshold: 0.3 # ghép mặt frame này với track cũ khi IoU >= ngưỡng
+    max_age_frames: 15 # mất mặt quá ngần này frame thì xoá track
+    vote_window: 7 # bỏ phiếu danh tính trên cửa sổ này (frame)
+    min_votes: 3 # cần ngần này phiếu trùng mới chốt danh tính
 
 enroll:
   # Các ô pose cần lấp đầy khi enroll. Khoảng [min, max] tính bằng độ, bao gồm 2 đầu.

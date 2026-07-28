@@ -161,7 +161,7 @@ def get_recognition_engine():
 
 @lru_cache(maxsize=1)
 def get_passenger_flow() -> PassengerFlowDemoStore:
-    return PassengerFlowDemoStore()
+    return PassengerFlowDemoStore(seed_demo_data=False)
 
 
 def _enrolled_ids() -> set[str]:

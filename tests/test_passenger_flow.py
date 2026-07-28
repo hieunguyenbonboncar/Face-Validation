@@ -57,6 +57,12 @@ def _template(subject_id: str, vectors: int = 1) -> FaceTemplate:
 
 
 class TestPassengerFlowStore:
+    def test_can_start_without_demo_passengers(self):
+        empty_store = PassengerFlowDemoStore(seed_demo_data=False)
+
+        assert empty_store.list_passengers()["total"] == 0
+        assert empty_store.day_board()["rows"] == []
+
     def test_auto_create_check_in_assigns_vehicle_and_trip(self, store):
         result = store.device_check_in(
             "dashcam-51f", {"full_name": "Nguyen Van A", "phone": "0901234567"}

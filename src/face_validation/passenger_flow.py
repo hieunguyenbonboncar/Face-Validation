@@ -156,8 +156,9 @@ class PassengerAlarm:
 
 
 class PassengerFlowDemoStore:
-    def __init__(self) -> None:
+    def __init__(self, *, seed_demo_data: bool = True) -> None:
         self._lock = threading.RLock()
+        self._seed_demo_data = seed_demo_data
         self.reset()
 
     def reset(self) -> dict:
@@ -226,20 +227,49 @@ class PassengerFlowDemoStore:
             self.events: list[PassengerEvent] = []
             self.alarms: dict[str, PassengerAlarm] = {}
             self.notifications: list[dict] = []
-            self._seed_passenger(
-                "psg_an", "PSG-1001", "Nguyen Minh An", "0901111001", "Me An", True, True
-            )
-            self._seed_passenger(
-                "psg_binh", "PSG-1002", "Tran Gia Binh", "0901111002", "Ba Binh", True, True
-            )
-            self._seed_passenger(
-                "psg_chi", "PSG-1003", "Le Mai Chi", "0901111003", "Me Chi", False, True
-            )
-            self._seed_event("psg_an", "check_in", "trip_morning", morning + timedelta(minutes=15))
-            self._seed_event(
-                "psg_binh", "check_in", "trip_morning", morning + timedelta(minutes=18)
-            )
-            self._seed_event("psg_an", "check_out", "trip_morning", morning + timedelta(minutes=48))
+            if self._seed_demo_data:
+                self._seed_passenger(
+                    "psg_an",
+                    "PSG-1001",
+                    "Nguyen Minh An",
+                    "0901111001",
+                    "Me An",
+                    True,
+                    True,
+                )
+                self._seed_passenger(
+                    "psg_binh",
+                    "PSG-1002",
+                    "Tran Gia Binh",
+                    "0901111002",
+                    "Ba Binh",
+                    True,
+                    True,
+                )
+                self._seed_passenger(
+                    "psg_chi",
+                    "PSG-1003",
+                    "Le Mai Chi",
+                    "0901111003",
+                    "Me Chi",
+                    False,
+                    True,
+                )
+                self._seed_event(
+                    "psg_an", "check_in", "trip_morning", morning + timedelta(minutes=15)
+                )
+                self._seed_event(
+                    "psg_binh",
+                    "check_in",
+                    "trip_morning",
+                    morning + timedelta(minutes=18),
+                )
+                self._seed_event(
+                    "psg_an",
+                    "check_out",
+                    "trip_morning",
+                    morning + timedelta(minutes=48),
+                )
             return self.snapshot()
 
     def _seed_passenger(

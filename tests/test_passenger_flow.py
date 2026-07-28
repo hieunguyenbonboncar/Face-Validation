@@ -56,6 +56,44 @@ def _template(subject_id: str, vectors: int = 1) -> FaceTemplate:
     )
 
 
+class FakeLocalCameraService:
+    def __init__(self, *, error: str | None = None):
+        self.error = error
+        self.mode = None
+        self.running = False
+        self.stop_count = 0
+        self.heartbeat_count = 0
+
+    def start(self, mode):
+        self.mode = mode if self.error is None else None
+        self.running = self.error is None
+        return self.status()
+
+    def stop(self):
+        self.stop_count += 1
+        self.running = False
+        self.mode = None
+        return self.status()
+
+    def status(self):
+        return {
+            "running": self.running,
+            "mode": self.mode,
+            "error": self.error,
+            "faces": [],
+            "events": [],
+            "frame": None,
+            "fps": 0.0,
+            "sequence": 0,
+        }
+
+    def heartbeat(self):
+        self.heartbeat_count += 1
+
+    def mjpeg_stream(self):
+        yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\njpeg\r\n"
+
+
 class TestPassengerFlowStore:
     def test_can_start_without_demo_passengers(self):
         empty_store = PassengerFlowDemoStore(seed_demo_data=False)
@@ -210,6 +248,101 @@ class TestPassengerFlowApi:
 
         assert response.status_code == 400
         assert response.json()["detail"]["code"] == "UNREADABLE_FRAME"
+
+    def test_local_camera_start_status_and_stop(self, client, monkeypatch):
+        service = FakeLocalCameraService()
+        monkeypatch.setattr(api_main, "get_local_camera_service", lambda: service)
+        monkeypatch.setattr(api_main, "_start_scan_session", lambda: 4)
+
+        started = client.post(
+            "/api/v1/passenger-flow/local-camera/start",
+            json={"mode": "checkout"},
+        )
+        status = client.get("/api/v1/passenger-flow/local-camera/status")
+        stopped = client.post("/api/v1/passenger-flow/local-camera/stop")
+
+        assert started.status_code == 200
+        assert started.json()["templateCount"] == 4
+        assert started.json()["mode"] == "checkout"
+        assert status.json()["running"] is True
+        assert stopped.json()["running"] is False
+        assert service.heartbeat_count == 1
+        assert service.stop_count == 1
+
+    def test_local_camera_repeated_start_does_not_reset_running_engine(
+        self, client, monkeypatch
+    ):
+        service = FakeLocalCameraService()
+        start_calls = []
+        monkeypatch.setattr(api_main, "get_local_camera_service", lambda: service)
+        monkeypatch.setattr(
+            api_main,
+            "_start_scan_session",
+            lambda: start_calls.append(True) or 2,
+        )
+        monkeypatch.setattr(api_main, "_enrolled_ids", lambda: {"one", "two"})
+
+        first = client.post(
+            "/api/v1/passenger-flow/local-camera/start",
+            json={"mode": "checkin"},
+        )
+        second = client.post(
+            "/api/v1/passenger-flow/local-camera/start",
+            json={"mode": "checkin"},
+        )
+        conflict = client.post(
+            "/api/v1/passenger-flow/local-camera/start",
+            json={"mode": "checkout"},
+        )
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json()["templateCount"] == 2
+        assert len(start_calls) == 1
+        assert conflict.status_code == 409
+        assert conflict.json()["detail"]["code"] == "CAMERA_MODE_CONFLICT"
+
+    def test_local_camera_stream_uses_mjpeg_service(self, client, monkeypatch):
+        service = FakeLocalCameraService()
+        service.start("checkin")
+        monkeypatch.setattr(api_main, "get_local_camera_service", lambda: service)
+
+        response = client.get("/api/v1/passenger-flow/local-camera/stream")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith(
+            "multipart/x-mixed-replace; boundary=frame"
+        )
+        assert b"jpeg" in response.content
+
+    def test_local_camera_routes_reject_non_loopback_clients(self):
+        request = type(
+            "RemoteRequest",
+            (),
+            {"client": type("RemoteClient", (), {"host": "192.168.1.50"})()},
+        )()
+
+        with pytest.raises(api_main.HTTPException) as raised:
+            api_main._require_loopback(request)
+
+        assert raised.value.status_code == 403
+        assert raised.value.detail["code"] == "LOCAL_CAMERA_LOOPBACK_ONLY"
+
+    def test_local_camera_open_failure_is_recoverable(self, client, monkeypatch):
+        service = FakeLocalCameraService(error="camera is busy")
+        monkeypatch.setattr(api_main, "get_local_camera_service", lambda: service)
+        monkeypatch.setattr(api_main, "_start_scan_session", lambda: 0)
+
+        response = client.post(
+            "/api/v1/passenger-flow/local-camera/start",
+            json={"mode": "checkin"},
+        )
+
+        assert response.status_code == 503
+        assert response.json()["detail"] == {
+            "code": "LOCAL_CAMERA_UNAVAILABLE",
+            "message": "camera is busy",
+        }
 
     def test_face_registry_joins_passengers_and_keeps_orphans(
         self, client, template_store

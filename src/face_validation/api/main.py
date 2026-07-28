@@ -7,20 +7,22 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from face_validation.attendance import open_attendance
 from face_validation.config import load_config
 from face_validation.embed.onnx_embedder import build_embedder
 from face_validation.image_enrollment import ImageEnrollmentService
+from face_validation.local_camera_recognition import LocalCameraRecognitionService
 from face_validation.passenger_flow import PassengerFlowDemoStore
 from face_validation.roster import Student, open_roster
 from face_validation.store import open_store
@@ -38,7 +40,9 @@ MAX_IMAGE_COUNT = 15
 # The recognition engine and tracker hold per-session state and are not
 # thread-safe. FastAPI runs sync endpoints in a threadpool, so serialize the
 # recognize path. In the demo one browser posts frames one at a time anyway.
-_recognize_lock = threading.Lock()
+_recognize_lock = threading.RLock()
+_local_camera_service_lock = threading.Lock()
+_local_camera_service: LocalCameraRecognitionService | None = None
 MAX_IMAGE_PIXELS = 50_000_000  # ~50 MP: generous for phone photos, blocks decompression bombs
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -47,6 +51,7 @@ ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     yield
+    close_local_camera_service()
     # On shutdown, close the cached SQLite connection if it was ever opened.
     # `currsize` avoids building the components (and loading the model) just to
     # tear them down when nothing ever used them. `getattr` keeps this robust
@@ -68,6 +73,7 @@ async def lifespan(_app: FastAPI):
         get_template_store,
         get_passenger_flow,
         get_recognition_engine,
+        get_local_camera_service,
         get_validation_service,
         get_image_enrollment_service,
     ):
@@ -164,6 +170,30 @@ def get_passenger_flow() -> PassengerFlowDemoStore:
     return PassengerFlowDemoStore(seed_demo_data=False)
 
 
+def get_local_camera_service() -> LocalCameraRecognitionService:
+    global _local_camera_service
+    from face_validation.capture.webcam import WebcamSource
+
+    with _local_camera_service_lock:
+        if _local_camera_service is None:
+            _local_camera_service = LocalCameraRecognitionService(
+                lambda: WebcamSource(get_config().capture),
+                get_recognition_engine(),
+                _passenger_face_results,
+                engine_lock=_recognize_lock,
+            )
+        return _local_camera_service
+
+
+def close_local_camera_service() -> None:
+    global _local_camera_service
+    with _local_camera_service_lock:
+        service = _local_camera_service
+        _local_camera_service = None
+    if service is not None:
+        service.close()
+
+
 def _enrolled_ids() -> set[str]:
     """Subject ids that currently have a face template. Loading every template
     is fine at one-bus scale; a larger deployment would add an id-only query."""
@@ -232,6 +262,10 @@ class DevicePassengerEventIn(BaseModel):
 
 class FaceTemplateLinkIn(BaseModel):
     passenger_id: str
+
+
+class LocalCameraStartIn(BaseModel):
+    mode: str = "checkin"
 
 
 def _payload(model: BaseModel) -> dict:
@@ -628,6 +662,163 @@ def start_passenger_recognition_session() -> dict:
     return {"ready": True, "templateCount": count}
 
 
+def _passenger_face_results(tracked_faces, mode: str, width: int, height: int) -> list[dict]:
+    flow = get_passenger_flow()
+    faces: list[dict] = []
+    for tracked in tracked_faces:
+        subject_id = tracked.subject_id
+        box = _normalized_box(tracked.bbox, width, height)
+        if subject_id is None:
+            faces.append(
+                {
+                    "trackId": tracked.track_id,
+                    "recognized": False,
+                    "subjectId": None,
+                    "name": "Nguoi la" if tracked.attempted else "",
+                    "score": round(float(tracked.score), 3),
+                    "bbox": box,
+                    "status": "unknown",
+                    "justMarked": False,
+                }
+            )
+            continue
+
+        passenger = flow.get_passenger(subject_id)
+        if passenger is None:
+            faces.append(
+                {
+                    "trackId": tracked.track_id,
+                    "recognized": True,
+                    "subjectId": subject_id,
+                    "name": subject_id,
+                    "score": round(float(tracked.score), 3),
+                    "bbox": box,
+                    "status": "not_passenger",
+                    "justMarked": False,
+                }
+            )
+            continue
+
+        result = (
+            flow.device_check_in(
+                "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
+            )
+            if mode == "checkin"
+            else flow.device_check_out(
+                "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
+            )
+        )
+        marked = not (result.get("alreadyOpen") or result.get("alreadyClosed"))
+        faces.append(
+            {
+                "trackId": tracked.track_id,
+                "recognized": True,
+                "subjectId": subject_id,
+                "name": passenger["fullName"],
+                "score": round(float(tracked.score), 3),
+                "bbox": box,
+                "status": result["event"]["eventType"] if result["event"] else "unchanged",
+                "justMarked": marked,
+                "event": result["event"],
+            }
+        )
+    return faces
+
+
+def _require_loopback(request: Request) -> None:
+    host = request.client.host if request.client is not None else ""
+    if host == "testclient":
+        return
+    try:
+        loopback = ip_address(host).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "LOCAL_CAMERA_LOOPBACK_ONLY",
+                "message": "Local camera routes are available only from this machine.",
+            },
+        )
+
+
+@app.post("/api/v1/passenger-flow/local-camera/start")
+def start_local_passenger_camera(payload: LocalCameraStartIn, request: Request) -> dict:
+    _require_loopback(request)
+    if payload.mode not in ("checkin", "checkout"):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "BAD_MODE", "message": "mode must be 'checkin' or 'checkout'."},
+        )
+
+    service = get_local_camera_service()
+    with _recognize_lock:
+        current = service.status()
+        if current["running"]:
+            if current["mode"] != payload.mode:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "CAMERA_MODE_CONFLICT",
+                        "message": f"Camera is already running in {current['mode']} mode.",
+                    },
+                )
+            service.heartbeat()
+            return {
+                **current,
+                "ready": True,
+                "templateCount": len(_enrolled_ids()),
+            }
+        template_count = _start_scan_session()
+        try:
+            status = service.start(payload.mode)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "CAMERA_STATE_CONFLICT", "message": str(exc)},
+            ) from exc
+    if not status["running"]:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "LOCAL_CAMERA_UNAVAILABLE",
+                "message": status["error"] or "Local camera did not start.",
+            },
+        )
+    return {**status, "ready": True, "templateCount": template_count}
+
+
+@app.post("/api/v1/passenger-flow/local-camera/stop")
+def stop_local_passenger_camera(request: Request) -> dict:
+    _require_loopback(request)
+    return get_local_camera_service().stop()
+
+
+@app.get("/api/v1/passenger-flow/local-camera/status")
+def local_passenger_camera_status(request: Request) -> dict:
+    _require_loopback(request)
+    service = get_local_camera_service()
+    service.heartbeat()
+    return service.status()
+
+
+@app.get("/api/v1/passenger-flow/local-camera/stream")
+def stream_local_passenger_camera(request: Request):
+    _require_loopback(request)
+    service = get_local_camera_service()
+    if not service.status()["running"]:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "CAMERA_NOT_RUNNING", "message": "Local camera is not running."},
+        )
+    return StreamingResponse(
+        service.mjpeg_stream(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
 @app.post("/api/v1/passenger-flow/recognize")
 async def recognize_passenger_frame(
     frame: Annotated[UploadFile, File()],
@@ -649,69 +840,11 @@ async def recognize_passenger_frame(
         )
 
     height, width = image.shape[:2]
-    flow = get_passenger_flow()
     engine = get_recognition_engine()
     event_route = "check-in" if mode == "checkin" else "check-out"
-    faces: list[dict] = []
 
     with _recognize_lock:
-        for tracked in engine.process(image):
-            subject_id = tracked.subject_id
-            box = _normalized_box(tracked.bbox, width, height)
-            if subject_id is None:
-                faces.append(
-                    {
-                        "trackId": tracked.track_id,
-                        "recognized": False,
-                        "subjectId": None,
-                        "name": "Nguoi la" if tracked.attempted else "",
-                        "score": round(float(tracked.score), 3),
-                        "bbox": box,
-                        "status": "unknown",
-                        "justMarked": False,
-                    }
-                )
-                continue
-
-            passenger = flow.get_passenger(subject_id)
-            if passenger is None:
-                faces.append(
-                    {
-                        "trackId": tracked.track_id,
-                        "recognized": True,
-                        "subjectId": subject_id,
-                        "name": subject_id,
-                        "score": round(float(tracked.score), 3),
-                        "bbox": box,
-                        "status": "not_passenger",
-                        "justMarked": False,
-                    }
-                )
-                continue
-
-            result = (
-                flow.device_check_in(
-                    "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
-                )
-                if mode == "checkin"
-                else flow.device_check_out(
-                    "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
-                )
-            )
-            marked = not (result.get("alreadyOpen") or result.get("alreadyClosed"))
-            faces.append(
-                {
-                    "trackId": tracked.track_id,
-                    "recognized": True,
-                    "subjectId": subject_id,
-                    "name": passenger["fullName"],
-                    "score": round(float(tracked.score), 3),
-                    "bbox": box,
-                    "status": result["event"]["eventType"] if result["event"] else "unchanged",
-                    "justMarked": marked,
-                    "event": result["event"],
-                }
-            )
+        faces = _passenger_face_results(engine.process(image), mode, width, height)
 
     return {
         "faces": faces,

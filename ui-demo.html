@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BonbonFleet — Điểm danh khuôn mặt (UX mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Brand */
+  --primary:#51C09F; --primary-pressed:#429D82; --primary-subtle:#EEF9F5; --on-primary:#143028;
+  --secondary:#2B45F9; --secondary-pressed:#2237C7; --secondary-subtle:#EAECFE;
+  /* Status */
+  --st-running:#16A34A; --st-stopped:#71717A; --st-critical:#DC2626;
+  --st-overspeed:#EA580C; --st-warning:#D97706; --st-stopping:#CA8A04;
+  /* Neutral */
+  --text:#18181B; --text-2:#52525B; --text-dis:#A1A1AA;
+  --surface:#FFFFFF; --sunken:#F4F4F5; --border:#E4E4E7; --border-strong:#D4D4D8;
+  /* Spacing */
+  --xs:4px; --sm:8px; --md:16px; --lg:24px; --xl:32px;
+  --r-sm:8px; --r-md:12px; --r-pill:999px;
+  --shadow-1:0 2px 8px rgba(24,24,27,.08);
+  --shadow-2:0 6px 16px rgba(24,24,27,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+body{
+  font-family:"Be Vietnam Pro",system-ui,sans-serif;color:var(--text);
+  background:#E9EAEE;line-height:1.4;
+  padding:40px 24px 80px;
+}
+.page-head{max-width:1200px;margin:0 auto 32px}
+.page-head h1{font-size:26px;font-weight:600;letter-spacing:-.02em}
+.page-head p{color:var(--text-2);font-size:14px;margin-top:6px;max-width:720px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.flow span{background:#fff;border:1px solid var(--border);border-radius:var(--r-pill);
+  padding:6px 12px;font-size:12px;font-weight:500;color:var(--text-2);display:flex;align-items:center;gap:6px}
+.flow span b{background:var(--secondary);color:#fff;width:18px;height:18px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+
+.gallery{display:flex;flex-wrap:wrap;gap:40px 32px;justify-content:center;max-width:1400px;margin:0 auto}
+.frame{width:340px}
+.frame > .cap{font-size:13px;font-weight:600;color:var(--text);margin:0 4px 4px;display:flex;align-items:center;gap:8px}
+.frame > .cap i{background:var(--secondary-subtle);color:var(--secondary);width:22px;height:22px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;font-style:normal;flex:none}
+.frame > .sub{font-size:12px;color:var(--text-2);margin:0 4px 12px 34px}
+
+/* Phone shell */
+.phone{width:340px;height:720px;background:var(--surface);border-radius:36px;
+  box-shadow:var(--shadow-2),0 0 0 10px #1c1c1f,0 0 0 12px #303036;
+  overflow:hidden;position:relative;display:flex;flex-direction:column}
+.statusbar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-family:-apple-system,"SF Pro Text",system-ui;font-size:14px;font-weight:600;color:var(--text)}
+.statusbar .r{display:flex;gap:6px;align-items:center}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:26px;background:#1c1c1f;border-radius:14px;z-index:5}
+.screen{flex:1;overflow-y:auto;overflow-x:hidden;position:relative}
+.screen::-webkit-scrollbar{width:0}
+
+/* App bar */
+.appbar{display:flex;align-items:center;gap:12px;padding:6px var(--md) 12px;position:sticky;top:0;background:var(--surface);z-index:4}
+.appbar .icon-btn{width:36px;height:36px;flex:none}
+.appbar h2{font-size:20px;font-weight:600;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .sub{font-size:12px;color:var(--text-2);font-weight:400}
+
+.body{padding:0 var(--md) 24px;display:flex;flex-direction:column;gap:var(--md)}
+
+/* Icon button */
+.icon-btn{width:40px;height:40px;border-radius:var(--r-pill);border:1px solid var(--border);
+  background:var(--surface);display:inline-flex;align-items:center;justify-content:center;color:var(--text);flex:none;cursor:pointer}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:var(--md)}
+.card.elev{box-shadow:var(--shadow-1);border-color:transparent}
+
+/* Buttons */
+.btn{width:100%;height:48px;border:0;border-radius:var(--r-sm);font-family:inherit;font-size:14px;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.secondary{background:var(--secondary);color:#fff}
+.btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.btn.sm{height:38px;font-size:13px;font-weight:500;width:auto;padding:0 16px}
+.btn:disabled{background:var(--border);color:var(--text-dis)}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:5px;border-radius:var(--r-pill);
+  padding:4px 10px;font-size:12px;font-weight:500;line-height:1}
+.badge svg{width:13px;height:13px}
+.b-running{background:rgba(22,163,74,.1);color:var(--st-running)}
+.b-critical{background:rgba(220,38,38,.1);color:var(--st-critical)}
+.b-warning{background:rgba(217,119,6,.1);color:var(--st-warning)}
+.b-stopped{background:rgba(113,113,122,.1);color:var(--st-stopped)}
+.b-brand{background:var(--primary-subtle);color:var(--primary-pressed)}
+.b-secondary{background:var(--secondary-subtle);color:var(--secondary)}
+
+/* Form */
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:500;color:var(--text)}
+.input{height:46px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:0 14px;font-family:inherit;font-size:14px;color:var(--text);display:flex;align-items:center}
+.input.focus{border:1.5px solid var(--secondary);background:var(--surface)}
+.input .ph{color:var(--text-dis)}
+
+/* List item */
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.li:last-child{border-bottom:0}
+.avatar{width:44px;height:44px;border-radius:var(--r-pill);flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:15px;font-weight:600;color:#fff;background:var(--secondary)}
+.avatar.ph{background:var(--sunken);color:var(--text-dis);border:1px dashed var(--border-strong)}
+.li .meta{flex:1;min-width:0}
+.li .meta .n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .meta .s{font-size:13px;color:var(--text-2)}
+
+/* Section label */
+.sec{font-size:13px;font-weight:600;color:var(--text-2);display:flex;justify-content:space-between;align-items:center}
+.sec .cnt{color:var(--text-dis);font-weight:500}
+
+/* Bottom nav */
+.navbar{flex:none;height:64px;border-top:1px solid var(--border);background:var(--surface);
+  display:flex;align-items:stretch;padding-bottom:6px}
+.navbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:11px;font-weight:500;color:var(--text-dis);text-decoration:none}
+.navbar a.on{color:var(--secondary)}
+.navbar a svg{width:22px;height:22px}
+
+/* Camera viewport */
+.cam{position:relative;background:linear-gradient(160deg,#2a2d3a,#14151c);border-radius:var(--r-md);
+  aspect-ratio:3/4;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cam .person{position:absolute;bottom:0;width:150px;height:200px;background:radial-gradient(ellipse at 50% 35%,#8a7f76 0%,#6b6058 55%,transparent 70%);border-radius:80px 80px 0 0}
+.cam .fbox{position:absolute;width:120px;height:150px;border:2.5px solid var(--st-running);border-radius:14px;top:110px;left:50%;transform:translateX(-50%);box-shadow:0 0 0 3000px rgba(0,0,0,.28)}
+.cam .fbox .tag{position:absolute;top:-30px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  background:var(--st-running);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:var(--r-sm)}
+.cam .scan-hint{position:absolute;top:14px;left:14px;right:14px;background:rgba(0,0,0,.45);color:#fff;
+  backdrop-filter:blur(4px);border-radius:var(--r-sm);padding:8px 12px;font-size:12px;font-weight:500;display:flex;align-items:center;gap:8px}
+.cam .live{position:absolute;top:14px;right:14px;background:var(--st-critical);color:#fff;font-size:11px;font-weight:600;
+  padding:3px 8px;border-radius:var(--r-pill);display:flex;align-items:center;gap:5px}
+.cam .live .dot{width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.3}}
+
+/* Recognized toast */
+.recog{position:absolute;left:12px;right:12px;bottom:12px;background:var(--surface);border-radius:var(--r-md);
+  box-shadow:var(--shadow-2);padding:12px;display:flex;align-items:center;gap:12px}
+
+/* Face ID guided */
+.faceid{aspect-ratio:1;background:radial-gradient(circle at 50% 45%,#2a2d3a,#14151c);border-radius:var(--r-md);
+  position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.faceid .ring{position:absolute;width:210px;height:210px;border-radius:50%;}
+.faceid .ring::before{content:"";position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(var(--primary) 0deg 216deg,rgba(255,255,255,.18) 216deg 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 7px));
+          mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 7px))}
+.faceid .head{width:130px;height:160px;background:radial-gradient(ellipse at 50% 40%,#9a8d82,#6b6058);border-radius:70px}
+.faceid .guide{position:absolute;bottom:14px;left:14px;right:14px;text-align:center;color:#fff;font-size:13px;font-weight:600}
+.faceid .arrow{position:absolute;top:50%;right:20px;transform:translateY(-50%);color:var(--primary);animation:nudge 1s infinite}
+@keyframes nudge{50%{transform:translateY(-50%) translateX(6px)}}
+
+/* pose chips row */
+.poses{display:flex;gap:6px;justify-content:center}
+.poses .p{flex:1;height:6px;border-radius:var(--r-pill);background:var(--border)}
+.poses .p.done{background:var(--primary)}
+.poses .p.active{background:var(--secondary)}
+
+/* upload dropzone */
+.drop{border:2px dashed var(--border-strong);border-radius:var(--r-md);padding:22px 16px;text-align:center;
+  background:var(--sunken);display:flex;flex-direction:column;align-items:center;gap:8px}
+.drop .ic{width:44px;height:44px;border-radius:var(--r-pill);background:var(--primary-subtle);color:var(--primary-pressed);display:flex;align-items:center;justify-content:center}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs .t{width:56px;height:56px;border-radius:var(--r-sm);background:var(--sunken);border:1px solid var(--border);
+  position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-dis)}
+.thumbs .t .ok{position:absolute;top:2px;right:2px;background:var(--st-running);color:#fff;border-radius:50%;width:16px;height:16px;display:flex;align-items:center;justify-content:center}
+
+/* progress bar */
+.prog{height:8px;background:var(--sunken);border-radius:var(--r-pill);overflow:hidden}
+.prog > i{display:block;height:100%;background:var(--primary);border-radius:var(--r-pill)}
+
+/* stat row */
+.stats{display:flex;gap:8px}
+.stat{flex:1;background:var(--sunken);border-radius:var(--r-md);padding:12px;text-align:center}
+.stat .v{font-size:22px;font-weight:600;line-height:1}
+.stat .l{font-size:12px;color:var(--text-2);margin-top:4px}
+
+/* segmented */
+.seg{display:flex;background:var(--sunken);border-radius:var(--r-sm);padding:3px;gap:2px}
+.seg button{flex:1;height:32px;border:0;background:transparent;border-radius:6px;font-family:inherit;font-size:12px;font-weight:500;color:var(--text-2);cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1)}
+
+/* alert banner */
+.alert{border-radius:var(--r-md);padding:14px;display:flex;gap:12px;align-items:flex-start}
+.alert.crit{background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.25)}
+.alert.ok{background:var(--primary-subtle);border:1px solid rgba(81,192,159,.35)}
+.alert .ai{flex:none;margin-top:1px}
+.alert .at{font-size:14px;font-weight:600}
+.alert .ad{font-size:13px;color:var(--text-2);margin-top:2px}
+
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.muted{color:var(--text-2);font-size:13px}
+.hr{height:1px;background:var(--border);margin:2px 0}
+svg{display:block}
+.chk{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center}
+.chk.on{background:var(--st-running);color:#fff}
+.chk.off{background:var(--sunken);color:var(--text-dis);border:1px solid var(--border)}
+.chk.miss{background:var(--st-critical);color:#fff}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>BonbonFleet · Điểm danh khuôn mặt học sinh</h1>
+  <p>Mockup UX/UI cho luồng demo: nạp khuôn mặt học sinh (Face Validation), điểm danh lên/xuống xe bằng nhận diện (Face Recognition), và đối soát cuối chuyến. Thiết kế theo BonbonFleet Mobile Design System v0.4.</p>
+  <div class="flow">
+    <span><b>1</b> Thêm học sinh + quét mặt</span>
+    <span><b>2</b> Danh sách xe</span>
+    <span><b>3</b> Check-in (lên xe)</span>
+    <span><b>4</b> Check-out (xuống xe)</span>
+    <span><b>5</b> Đối soát cuối chuyến</span>
+  </div>
+</div>
+
+<div class="gallery">
+
+  <!-- ============ SCREEN 0: HOME ============ -->
+  <div class="frame">
+    <div class="cap"><i>0</i> Trang chủ — Chuyến hôm nay</div>
+    <div class="sub">Điểm bắt đầu: chọn hành động và xem sĩ số chuyến.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div style="flex:1">
+            <h2 style="line-height:1.1">Xe 51F-234.56</h2>
+            <div class="sub">Tuyến A · Trường Tiểu học Sao Mai</div>
+          </div>
+          <div class="icon-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </div>
+        </div>
+        <div class="body">
+          <div class="card elev" style="background:linear-gradient(135deg,#51C09F,#3ba98b);border:0;color:var(--on-primary)">
+            <div class="row">
+              <div>
+                <div style="font-size:12px;font-weight:500;opacity:.8">Chuyến đón sáng</div>
+                <div style="font-size:20px;font-weight:600;margin-top:2px">Sẵn sàng điểm danh</div>
+              </div>
+              <span class="badge b-running" style="background:rgba(20,48,40,.15)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Chưa bắt đầu</span>
+            </div>
+            <div class="stats" style="margin-top:14px">
+              <div class="stat" style="background:rgba(255,255,255,.25)"><div class="v">24</div><div class="l" style="color:var(--on-primary)">Sĩ số</div></div>
+              <div class="stat" style="background:rgba(255,255,255,.25)"><div class="v">0</div><div class="l" style="color:var(--on-primary)">Đã lên</div></div>
+              <div class="stat" style="background:rgba(255,255,255,.25)"><div class="v">0</div><div class="l" style="color:var(--on-primary)">Đã xuống</div></div>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="card" style="flex:1;text-align:center;padding:16px 8px;cursor:pointer">
+              <div style="width:44px;height:44px;margin:0 auto 8px;border-radius:var(--r-pill);background:var(--primary-subtle);color:var(--primary-pressed);display:flex;align-items:center;justify-content:center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              </div>
+              <div style="font-size:13px;font-weight:600">Check-in</div>
+              <div class="muted" style="font-size:11px">Lên xe</div>
+            </div>
+            <div class="card" style="flex:1;text-align:center;padding:16px 8px;cursor:pointer">
+              <div style="width:44px;height:44px;margin:0 auto 8px;border-radius:var(--r-pill);background:var(--secondary-subtle);color:var(--secondary);display:flex;align-items:center;justify-content:center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              </div>
+              <div style="font-size:13px;font-weight:600">Check-out</div>
+              <div class="muted" style="font-size:11px">Xuống xe</div>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="card" style="flex:1;text-align:center;padding:16px 8px;cursor:pointer">
+              <div style="width:44px;height:44px;margin:0 auto 8px;border-radius:var(--r-pill);background:var(--sunken);color:var(--text);display:flex;align-items:center;justify-content:center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+              </div>
+              <div style="font-size:13px;font-weight:600">Thêm học sinh</div>
+              <div class="muted" style="font-size:11px">Nạp khuôn mặt</div>
+            </div>
+            <div class="card" style="flex:1;text-align:center;padding:16px 8px;cursor:pointer">
+              <div style="width:44px;height:44px;margin:0 auto 8px;border-radius:var(--r-pill);background:rgba(220,38,38,.1);color:var(--st-critical);display:flex;align-items:center;justify-content:center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              </div>
+              <div style="font-size:13px;font-weight:600">Đối soát</div>
+              <div class="muted" style="font-size:11px">Cuối chuyến</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="navbar">
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Trang chủ</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Học sinh</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="3.5"/></svg>Điểm danh</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Đối soát</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Cá nhân</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 1: ADD STUDENT FORM ============ -->
+  <div class="frame">
+    <div class="cap"><i>1</i> Thêm học sinh</div>
+    <div class="sub">Nhập thông tin + nạp ảnh hoặc video để Face Validation.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <h2>Thêm học sinh</h2>
+        </div>
+        <div class="body">
+          <div class="field"><label>Họ và tên</label><div class="input">Nguyễn Minh An</div></div>
+          <div class="stats">
+            <div class="field" style="flex:1"><label>Lớp</label><div class="input">3A</div></div>
+            <div class="field" style="flex:1"><label>Mã học sinh</label><div class="input"><span class="ph">student_25</span></div></div>
+          </div>
+          <div class="field"><label>Điểm đón</label><div class="input focus">12 Nguyễn Huệ, P. Bến Nghé</div></div>
+          <div class="stats">
+            <div class="field" style="flex:1"><label>Phụ huynh</label><div class="input">Chị Lan</div></div>
+            <div class="field" style="flex:1"><label>SĐT</label><div class="input">0903 xxx xxx</div></div>
+          </div>
+
+          <div class="hr"></div>
+          <div class="sec">Dữ liệu khuôn mặt <span class="cnt">bắt buộc</span></div>
+          <p class="muted" style="margin-top:-6px">Nạp ảnh chân dung rõ mặt hoặc 1 video xoay mặt để hệ thống trích khuôn mặt.</p>
+
+          <div class="drop">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+            <div style="font-size:13px;font-weight:600">Chọn ảnh / video</div>
+            <div class="muted" style="font-size:12px">Kéo-thả hoặc bấm để tải lên</div>
+          </div>
+          <div class="thumbs">
+            <div class="t"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="10" height="10"><path d="M20 6L9 17l-5-5"/></svg></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="20" height="20"><circle cx="12" cy="10" r="3"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
+            <div class="t"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="10" height="10"><path d="M20 6L9 17l-5-5"/></svg></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="20" height="20"><circle cx="12" cy="10" r="3"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
+            <div class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="20" height="20"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div>
+          </div>
+
+          <div class="btn secondary" style="margin-top:4px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="3.5"/></svg>Hoặc quét trực tiếp bằng camera</div>
+          <div class="btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M20 6L9 17l-5-5"/></svg>Lưu & kiểm tra khuôn mặt</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 2: FACE VALIDATION SCAN ============ -->
+  <div class="frame">
+    <div class="cap"><i>2</i> Quét khuôn mặt (Face Validation)</div>
+    <div class="sub">Guided enrollment kiểu Face ID — hướng dẫn xoay mặt đủ góc.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar" style="color:#fff"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen" style="background:#101119">
+        <div class="appbar" style="background:transparent">
+          <div class="icon-btn" style="background:rgba(255,255,255,.12);border-color:transparent;color:#fff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M18 6L6 18M6 6l12 12"/></svg></div>
+          <h2 style="color:#fff">Minh An · Lớp 3A</h2>
+        </div>
+        <div class="body">
+          <div class="faceid">
+            <div class="ring"></div>
+            <div class="head"></div>
+            <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="28" height="28"><path d="M9 18l6-6-6-6"/></svg></div>
+            <div class="guide">Từ từ quay mặt sang phải →</div>
+          </div>
+
+          <div style="color:#fff">
+            <div class="row" style="margin-bottom:8px"><span style="font-size:13px;font-weight:600">Tiến độ góc mặt</span><span style="font-size:13px;color:#51C09F;font-weight:600">3 / 5 góc</span></div>
+            <div class="poses">
+              <div class="p done"></div><div class="p done"></div><div class="p done"></div><div class="p active"></div><div class="p"></div>
+            </div>
+            <div class="row" style="margin-top:8px;font-size:11px;color:#8b8d99">
+              <span>Chính diện</span><span>Trái</span><span>Phải</span><span>Lên</span><span>Xuống</span>
+            </div>
+          </div>
+
+          <div class="card" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:#fff">
+            <div class="row"><span style="font-size:13px;font-weight:500">Chất lượng ảnh</span><span class="badge b-running"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><circle cx="12" cy="12" r="10"/></svg>Tốt · 0.91</span></div>
+            <div class="row" style="margin-top:10px;font-size:12px;color:#b6b8c4">
+              <span>✓ Đủ sáng</span><span>✓ Nét</span><span>✓ 1 khuôn mặt</span>
+            </div>
+          </div>
+          <div class="btn ghost" style="background:rgba(255,255,255,.1);color:#fff;border-color:transparent">Hủy phiên quét</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 3: STUDENT ROSTER ============ -->
+  <div class="frame">
+    <div class="cap"><i>3</i> Danh sách học sinh đi xe</div>
+    <div class="sub">Roster cố định của xe — biết ai vắng khi điểm danh.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div style="flex:1"><h2 style="line-height:1.1">Học sinh</h2><div class="sub">Xe 51F-234.56 · 24 em</div></div>
+          <div class="icon-btn" style="background:var(--primary);border-color:transparent;color:var(--on-primary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="20" height="20"><path d="M12 5v14M5 12h14"/></svg></div>
+        </div>
+        <div class="body">
+          <div class="input" style="background:var(--sunken);color:var(--text-dis);gap:8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Tìm theo tên, lớp…</div>
+
+          <div class="alert ok" style="padding:10px 12px">
+            <span class="badge b-brand"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" fill="none"/></svg>22 đã có khuôn mặt</span>
+            <span class="badge b-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>2 chưa nạp</span>
+          </div>
+
+          <div class="card" style="padding:4px 16px">
+            <div class="li">
+              <div class="avatar">MA</div>
+              <div class="meta"><div class="n">Nguyễn Minh An</div><div class="s">Lớp 3A · student_25</div></div>
+              <span class="badge b-brand">Đã enroll</span>
+            </div>
+            <div class="li">
+              <div class="avatar" style="background:#7C3AED">TB</div>
+              <div class="meta"><div class="n">Trần Bảo</div><div class="s">Lớp 2B · student_11</div></div>
+              <span class="badge b-brand">Đã enroll</span>
+            </div>
+            <div class="li">
+              <div class="avatar ph">?</div>
+              <div class="meta"><div class="n">Lê Gia Hân</div><div class="s">Lớp 3A · chưa có mã</div></div>
+              <span class="badge b-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Chưa nạp</span>
+            </div>
+            <div class="li">
+              <div class="avatar" style="background:#DB2777">PD</div>
+              <div class="meta"><div class="n">Phạm Duy</div><div class="s">Lớp 4C · student_07</div></div>
+              <span class="badge b-brand">Đã enroll</span>
+            </div>
+            <div class="li">
+              <div class="avatar ph">?</div>
+              <div class="meta"><div class="n">Võ Khánh Vy</div><div class="s">Lớp 2A · chưa có mã</div></div>
+              <span class="badge b-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Chưa nạp</span>
+            </div>
+            <div class="li">
+              <div class="avatar" style="background:#0891B2">HN</div>
+              <div class="meta"><div class="n">Đỗ Hoài Nam</div><div class="s">Lớp 3B · student_18</div></div>
+              <span class="badge b-brand">Đã enroll</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="navbar">
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Trang chủ</a>
+        <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Học sinh</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="3.5"/></svg>Điểm danh</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Đối soát</a>
+        <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Cá nhân</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 4: CHECK-IN CAMERA ============ -->
+  <div class="frame">
+    <div class="cap"><i>4</i> Check-in — Lên xe</div>
+    <div class="sub">Camera nhận diện, tự đánh dấu học sinh đã lên xe.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div style="flex:1"><h2 style="line-height:1.1">Điểm danh lên xe</h2><div class="sub">Chuyến sáng · đang chạy</div></div>
+          <span class="badge b-running"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><path d="M8 5v14l11-7z"/></svg>Live</span>
+        </div>
+        <div class="body">
+          <div class="cam">
+            <div class="scan-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Mời học sinh đi ngang qua camera</div>
+            <div class="live"><span class="dot"></span>REC</div>
+            <div class="person"></div>
+            <div class="fbox"><div class="tag">Nguyễn Minh An · 0.94</div></div>
+          </div>
+
+          <div class="recog" style="position:static;box-shadow:none;border:1px solid var(--border)">
+            <div class="avatar" style="background:var(--st-running)">MA</div>
+            <div class="meta" style="flex:1"><div class="n" style="font-size:15px">Nguyễn Minh An</div><div class="s">Lớp 3A · vừa lên xe 9:41</div></div>
+            <span class="chk on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="14" height="14"><path d="M20 6L9 17l-5-5"/></svg></span>
+          </div>
+
+          <div class="row">
+            <span class="sec" style="display:block">Đã lên xe</span>
+            <span style="font-size:13px;font-weight:600;color:var(--st-running)">12 / 24</span>
+          </div>
+          <div class="prog"><i style="width:50%"></i></div>
+
+          <div class="card" style="padding:4px 16px">
+            <div class="li">
+              <span class="chk on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="13" height="13"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <div class="meta"><div class="n">Trần Bảo</div><div class="s">Lớp 2B</div></div>
+              <span class="muted" style="font-size:12px">9:40</span>
+            </div>
+            <div class="li">
+              <span class="chk on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="13" height="13"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <div class="meta"><div class="n">Phạm Duy</div><div class="s">Lớp 4C</div></div>
+              <span class="muted" style="font-size:12px">9:39</span>
+            </div>
+            <div class="li">
+              <span class="chk off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13"><circle cx="12" cy="12" r="9"/></svg></span>
+              <div class="meta"><div class="n" style="color:var(--text-2)">Đỗ Hoài Nam</div><div class="s">Lớp 3B · đang chờ</div></div>
+              <span class="badge b-stopped">Chưa lên</span>
+            </div>
+          </div>
+          <div class="btn secondary">Kết thúc điểm danh lên xe</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 5: CHECK-OUT CAMERA ============ -->
+  <div class="frame">
+    <div class="cap"><i>5</i> Check-out — Xuống xe</div>
+    <div class="sub">Camera nhận diện, đánh dấu học sinh đã xuống.</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div style="flex:1"><h2 style="line-height:1.1">Điểm danh xuống xe</h2><div class="sub">Đến trường · đang chạy</div></div>
+          <span class="badge b-secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Live</span>
+        </div>
+        <div class="body">
+          <div class="cam">
+            <div class="scan-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Học sinh lần lượt xuống xe</div>
+            <div class="live" style="background:var(--secondary)"><span class="dot"></span>REC</div>
+            <div class="person"></div>
+            <div class="fbox" style="border-color:var(--secondary)"><div class="tag" style="background:var(--secondary)">Trần Bảo · 0.90</div></div>
+          </div>
+
+          <div class="recog" style="position:static;box-shadow:none;border:1px solid var(--border)">
+            <div class="avatar" style="background:#7C3AED">TB</div>
+            <div class="meta" style="flex:1"><div class="n" style="font-size:15px">Trần Bảo</div><div class="s">Lớp 2B · vừa xuống 8:05</div></div>
+            <span class="chk on" style="background:var(--secondary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="14" height="14"><path d="M20 6L9 17l-5-5"/></svg></span>
+          </div>
+
+          <div class="row">
+            <span class="sec" style="display:block">Đã xuống xe</span>
+            <span style="font-size:13px;font-weight:600;color:var(--secondary)">10 / 12</span>
+          </div>
+          <div class="prog"><i style="width:83%;background:var(--secondary)"></i></div>
+
+          <div class="alert crit" style="padding:10px 12px">
+            <span class="ai" style="color:var(--st-critical)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+            <div><div class="at">Còn 2 em chưa xuống</div><div class="ad">Kiểm tra kỹ trước khi kết thúc — không được bỏ sót em nào trên xe.</div></div>
+          </div>
+          <div class="btn secondary">Kết thúc & đối soát</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 6: RECONCILIATION ============ -->
+  <div class="frame">
+    <div class="cap"><i>6</i> Đối soát cuối chuyến</div>
+    <div class="sub">Ai đã lên mà chưa xuống? Ai vắng cả chuyến?</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar"><span>9:41</span><span class="r">5G ▾ ▮▮▮</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div style="flex:1"><h2 style="line-height:1.1">Đối soát</h2><div class="sub">Chuyến sáng · 8:07</div></div>
+        </div>
+        <div class="body">
+          <div class="alert crit">
+            <span class="ai" style="color:var(--st-critical)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+            <div><div class="at" style="color:var(--st-critical)">2 em đã lên nhưng CHƯA xuống</div><div class="ad">Có thể còn trên xe. Kiểm tra ngay trước khi rời xe.</div></div>
+          </div>
+
+          <div class="stats">
+            <div class="stat"><div class="v" style="color:var(--st-running)">12</div><div class="l">Đã lên</div></div>
+            <div class="stat"><div class="v" style="color:var(--secondary)">10</div><div class="l">Đã xuống</div></div>
+            <div class="stat"><div class="v" style="color:var(--st-critical)">2</div><div class="l">Bỏ sót</div></div>
+          </div>
+
+          <div class="sec" style="color:var(--st-critical)">⚠ Chưa check-out (còn trên xe?)</div>
+          <div class="card" style="padding:4px 16px;border-color:rgba(220,38,38,.35)">
+            <div class="li">
+              <span class="chk miss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="14" height="14"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+              <div class="meta"><div class="n">Đỗ Hoài Nam</div><div class="s">Lớp 3B · lên 7:42, chưa xuống</div></div>
+              <div class="btn sm ghost" style="border-color:var(--st-critical);color:var(--st-critical)">Xử lý</div>
+            </div>
+            <div class="li">
+              <span class="chk miss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="14" height="14"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+              <div class="meta"><div class="n">Võ Khánh Vy</div><div class="s">Lớp 2A · lên 7:50, chưa xuống</div></div>
+              <div class="btn sm ghost" style="border-color:var(--st-critical);color:var(--st-critical)">Xử lý</div>
+            </div>
+          </div>
+
+          <div class="sec">Vắng mặt cả chuyến <span class="cnt">không lên xe</span></div>
+          <div class="card" style="padding:4px 16px">
+            <div class="li">
+              <div class="avatar ph" style="width:36px;height:36px;font-size:13px">GH</div>
+              <div class="meta"><div class="n" style="color:var(--text-2)">Lê Gia Hân</div><div class="s">Lớp 3A · không điểm danh</div></div>
+              <span class="badge b-warning">Vắng</span>
+            </div>
+          </div>
+
+          <div class="alert ok" style="padding:10px 12px">
+            <span class="ai" style="color:var(--primary-pressed)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="18" height="18"><path d="M20 6L9 17l-5-5"/></svg></span>
+            <div><div class="at" style="font-size:13px">10 em đã xuống an toàn</div></div>
+          </div>
+
+          <div class="btn primary" disabled>Xác nhận đã kiểm tra (còn 2 em)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

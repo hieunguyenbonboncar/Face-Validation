@@ -23,6 +23,18 @@ class RecognitionEngine:
     def recognizer(self) -> FaceRecognizer:
         return self._recognizer
 
+    def reload_templates(self, templates) -> None:
+        """Refresh the enrolled templates the recognizer matches against, after
+        a new enrollment. The tracker's in-flight identities are left alone."""
+        self._recognizer.set_templates(templates)
+
+    def reset(self) -> None:
+        """Drop all tracking state and restart the frame counter. Call when a new
+        scanning session begins (e.g. switching from check-in to check-out) so
+        stale tracks from the previous session cannot carry identities over."""
+        self._tracker.reset()
+        self._frame_no = 0
+
     def process(self, image) -> list[TrackedFace]:
         self._frame_no += 1
         # Embed on every Nth frame; on the others just track the boxes so the

@@ -24,3 +24,4 @@ Thumbs.db
 
 # pytest scratch (basetemp override)
 .pytest_tmp*/
+.claude/skills

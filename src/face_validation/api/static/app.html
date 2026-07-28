@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BonbonFleet — Điểm danh khuôn mặt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#51C09F; --primary-pressed:#429D82; --primary-subtle:#EEF9F5; --on-primary:#143028;
+  --secondary:#2B45F9; --secondary-pressed:#2237C7; --secondary-subtle:#EAECFE;
+  --st-running:#16A34A; --st-stopped:#71717A; --st-critical:#DC2626;
+  --st-warning:#D97706;
+  --text:#18181B; --text-2:#52525B; --text-dis:#A1A1AA;
+  --surface:#FFFFFF; --sunken:#F4F4F5; --border:#E4E4E7; --border-strong:#D4D4D8;
+  --r-sm:8px; --r-md:12px; --r-pill:999px;
+  --shadow-1:0 2px 8px rgba(24,24,27,.08);
+  --shadow-2:0 8px 24px rgba(24,24,27,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+html,body{height:100%}
+body{font-family:"Be Vietnam Pro",system-ui,sans-serif;color:var(--text);background:var(--sunken);font-size:14px;line-height:1.45}
+svg{display:block}
+button{font-family:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:248px 1fr;height:100vh;overflow:hidden}
+
+.side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:8px 10px 16px}
+.brand .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#51C09F,#3ba98b);display:flex;align-items:center;justify-content:center;color:var(--on-primary);font-weight:600}
+.brand .n{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.brand .s{font-size:11px;color:var(--text-2)}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.nav .lbl{font-size:11px;font-weight:600;color:var(--text-dis);text-transform:uppercase;letter-spacing:.04em;padding:14px 12px 6px}
+.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:var(--text-2);padding:10px 12px;border-radius:var(--r-sm);font-size:14px;font-weight:500;text-align:left}
+.nav button svg{width:20px;height:20px;flex:none}
+.nav button:hover{background:var(--sunken);color:var(--text)}
+.nav button.on{background:var(--primary-subtle);color:var(--primary-pressed);font-weight:600}
+.nav button .pill{margin-left:auto;background:var(--st-critical);color:#fff;font-size:11px;font-weight:600;border-radius:var(--r-pill);padding:1px 7px}
+.side .foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--border)}
+.side .foot .av{width:34px;height:34px;border-radius:50%;background:var(--secondary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}
+
+.main{display:flex;flex-direction:column;overflow:hidden}
+.topbar{height:64px;flex:none;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 28px}
+.topbar h1{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.topbar .sub{font-size:12px;color:var(--text-2)}
+.topbar .spacer{flex:1}
+.trip-sel{display:flex;align-items:center;gap:8px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 12px;font-size:13px;font-weight:500}
+.content{flex:1;overflow-y:auto;padding:28px}
+.view{display:none;max-width:1180px;margin:0 auto}
+.view.on{display:block}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:20px}
+.card.pad0{padding:0}
+.grid{display:grid;gap:16px}
+.sec-title{font-size:16px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.muted{color:var(--text-2)}
+.hr{height:1px;background:var(--border)}
+
+.btn{border:0;border-radius:var(--r-sm);font-size:14px;font-weight:600;height:42px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:var(--primary-pressed)}
+.btn.secondary{background:var(--secondary);color:#fff}
+.btn.secondary:hover{background:var(--secondary-pressed)}
+.btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.btn.ghost:hover{background:var(--sunken)}
+.btn.sm{height:34px;font-size:13px;font-weight:500;padding:0 12px}
+.btn:disabled{background:var(--border);color:var(--text-dis);cursor:default}
+.btn svg{width:18px;height:18px}
+
+.badge{display:inline-flex;align-items:center;gap:5px;border-radius:var(--r-pill);padding:4px 10px;font-size:12px;font-weight:500;line-height:1}
+.badge svg{width:13px;height:13px}
+.b-running{background:rgba(22,163,74,.1);color:var(--st-running)}
+.b-critical{background:rgba(220,38,38,.1);color:var(--st-critical)}
+.b-warning{background:rgba(217,119,6,.1);color:var(--st-warning)}
+.b-brand{background:var(--primary-subtle);color:var(--primary-pressed)}
+
+.avatar{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;background:var(--secondary)}
+.avatar.ph{background:var(--sunken);color:var(--text-dis);border:1px dashed var(--border-strong)}
+
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:18px}
+.stat .top{display:flex;align-items:center;justify-content:space-between}
+.stat .ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.stat .v{font-size:30px;font-weight:600;line-height:1;margin-top:14px}
+.stat .l{font-size:13px;color:var(--text-2);margin-top:4px}
+
+table{width:100%;border-collapse:collapse}
+thead th{text-align:left;font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.03em;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--sunken)}
+tbody td{padding:12px 16px;border-bottom:1px solid var(--border);font-size:14px;vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--sunken)}
+.cell-name{display:flex;align-items:center;gap:12px}
+.cell-name .n{font-weight:600}
+.cell-name .s{font-size:12px;color:var(--text-2)}
+
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-size:13px;font-weight:500}
+.input{height:44px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 14px;font-family:inherit;font-size:14px;color:var(--text);width:100%}
+.input:focus{outline:0;border:1.5px solid var(--secondary);background:var(--surface)}
+.input::placeholder{color:var(--text-dis)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.search{position:relative}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--text-dis)}
+.search .input{padding-left:38px;height:40px;max-width:320px}
+
+.overlay{position:fixed;inset:0;background:rgba(24,24,27,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:24px}
+.overlay.on{display:flex}
+.modal{background:var(--surface);border-radius:16px;box-shadow:var(--shadow-2);width:100%;max-width:880px;max-height:92vh;overflow:hidden;display:flex;flex-direction:column}
+.modal .mhead{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border)}
+.modal .mhead h3{font-size:18px;font-weight:600}
+.modal .mbody{padding:24px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.modal .mfoot{padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.iconbtn{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+.iconbtn:hover{background:var(--sunken)}
+
+.drop{border:2px dashed var(--border-strong);border-radius:var(--r-md);padding:22px;text-align:center;background:var(--sunken);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
+.drop:hover{border-color:var(--primary)}
+.drop .ic{width:46px;height:46px;border-radius:50%;background:var(--primary-subtle);color:var(--primary-pressed);display:flex;align-items:center;justify-content:center}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.thumbs .t{width:64px;height:64px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-dis)}
+.thumbs .t img{width:100%;height:100%;object-fit:cover}
+.thumbs .t .mk{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;color:#fff}
+.thumbs .t .mk.ok{background:var(--st-running)}
+.thumbs .t .mk.no{background:var(--st-critical)}
+
+.alert{border-radius:var(--r-md);padding:14px;display:flex;gap:12px;align-items:flex-start}
+.alert.crit{background:rgba(220,38,38,.07);border:1px solid rgba(220,38,38,.28)}
+.alert.ok{background:var(--primary-subtle);border:1px solid rgba(81,192,159,.4)}
+.alert.info{background:var(--secondary-subtle);border:1px solid rgba(43,69,249,.25)}
+.alert .at{font-weight:600}
+.alert .ad{font-size:13px;color:var(--text-2);margin-top:2px}
+
+.result-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.result-list .r{display:flex;align-items:center;gap:10px;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-sm)}
+.result-list .r .dot{width:9px;height:9px;border-radius:50%;flex:none}
+
+.empty{text-align:center;padding:48px 20px;color:var(--text-2)}
+.empty svg{width:40px;height:40px;margin:0 auto 12px;color:var(--text-dis)}
+.spinner{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:#fff;padding:12px 20px;border-radius:var(--r-sm);font-size:14px;font-weight:500;box-shadow:var(--shadow-2);opacity:0;transition:all .2s;z-index:100;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{background:var(--st-critical)}
+
+.demo-note{background:var(--secondary-subtle);color:var(--secondary);border-radius:var(--r-sm);padding:10px 14px;font-size:13px;font-weight:500;margin-bottom:18px;display:flex;align-items:center;gap:8px}
+.cam{position:relative;background:linear-gradient(160deg,#2a2d3a,#14151c);border-radius:var(--r-md);aspect-ratio:16/10;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#8b8d99;font-size:13px}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%}
+.cam video{object-fit:cover;background:#14151c}
+.cam canvas{pointer-events:none}
+.cam .hint{position:absolute;top:14px;left:14px;background:rgba(0,0,0,.5);color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:500;z-index:2;max-width:70%}
+.cam .rec{position:absolute;top:14px;right:14px;background:var(--st-critical);color:#fff;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;display:flex;align-items:center;gap:5px;z-index:2}
+.cam .rec.blue{background:var(--secondary)}
+.cam .rec .dot{width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.3}}
+.cam .fps{position:absolute;bottom:10px;left:12px;color:#cfd2dc;font-size:11px;font-family:ui-monospace,monospace;background:rgba(0,0,0,.4);padding:2px 7px;border-radius:6px;z-index:2}
+.recog{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--primary-subtle)}
+.recog.blue{background:var(--secondary-subtle)}
+.prog{height:8px;background:var(--sunken);border-radius:999px;overflow:hidden;margin-top:6px}
+.prog>i{display:block;height:100%;width:0;background:var(--primary);border-radius:999px;transition:width .3s}
+.prog>i.blue{background:var(--secondary)}
+.li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.li:last-child{border-bottom:0}
+.li .meta{flex:1;min-width:0}.li .meta .n{font-weight:600}.li .meta .s{font-size:12px;color:var(--text-2)}
+.chk{width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center}
+.chk.on{background:var(--st-running);color:#fff}
+.chk.blue{background:var(--secondary);color:#fff}
+.chk.off{background:var(--sunken);color:var(--text-dis);border:1px solid var(--border)}
+.row{display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">BF</div>
+      <div><div class="n">BonbonFleet</div><div class="s">Điểm danh khuôn mặt</div></div>
+    </div>
+    <nav class="nav">
+      <div class="lbl">Tổng quan</div>
+      <button class="on" data-view="dash">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Trang chủ
+      </button>
+      <button data-view="students">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Học sinh
+      </button>
+      <div class="lbl">Điểm danh</div>
+      <button data-view="checkin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Check-in (lên xe)
+      </button>
+      <button data-view="checkout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Check-out (xuống xe)
+      </button>
+      <button data-view="recon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Đối soát
+      </button>
+    </nav>
+    <div class="foot">
+      <div class="av">TX</div>
+      <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px">Tài xế Xuân</div><div class="s" style="font-size:11px;color:var(--text-2)">Xe 51F-234.56</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">Trang chủ</h1>
+        <div class="sub" id="pageSub">Xe 51F-234.56 · Tuyến A · Trường Tiểu học Sao Mai</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="trip-sel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Chuyến sáng
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- DASHBOARD -->
+      <section class="view on" id="view-dash">
+        <div class="stat-row">
+          <div class="stat">
+            <div class="top"><div class="ic" style="background:var(--sunken);color:var(--text)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div></div>
+            <div class="v" id="dashTotal">—</div><div class="l">Học sinh đăng ký</div>
+          </div>
+          <div class="stat">
+            <div class="top"><div class="ic" style="background:var(--primary-subtle);color:var(--primary-pressed)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M20 6L9 17l-5-5"/></svg></div></div>
+            <div class="v" id="dashEnrolled" style="color:var(--primary-pressed)">—</div><div class="l">Đã nạp khuôn mặt</div>
+          </div>
+          <div class="stat">
+            <div class="top"><div class="ic" style="background:rgba(217,119,6,.1);color:var(--st-warning)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></div></div>
+            <div class="v" id="dashMissing" style="color:var(--st-warning)">—</div><div class="l">Chưa nạp khuôn mặt</div>
+          </div>
+          <div class="stat">
+            <div class="top"><div class="ic" style="background:var(--secondary-subtle);color:var(--secondary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="3.5"/></svg></div></div>
+            <div class="v">—</div><div class="l">Đã điểm danh (demo)</div>
+          </div>
+        </div>
+
+        <div class="grid" style="grid-template-columns:1.4fr 1fr;margin-top:20px">
+          <div class="card">
+            <div class="sec-title">Bắt đầu</div>
+            <p class="muted" style="margin-bottom:16px">Nạp khuôn mặt học sinh, rồi mở camera để điểm danh lên/xuống xe.</p>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <button class="btn primary" id="dashAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Thêm học sinh</button>
+              <button class="btn ghost" data-view="students">Xem danh sách</button>
+              <button class="btn ghost" data-view="checkin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Check-in</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="sec-title">Trạng thái hệ thống</div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="badge b-running">API</span><span class="muted" id="healthText">Đang kiểm tra…</span></div>
+            <div style="display:flex;align-items:center;gap:10px"><span class="badge b-brand">Nhận diện</span><span class="muted">MobileFaceNet · SCRFD</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STUDENTS -->
+      <section class="view" id="view-students">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+            <input class="input" id="stuSearch" placeholder="Tìm theo tên, lớp, mã…">
+          </div>
+          <button class="btn primary" id="openAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Thêm học sinh</button>
+        </div>
+
+        <div style="display:flex;gap:10px;margin-bottom:16px" id="stuBadges"></div>
+
+        <div class="card pad0" style="overflow:hidden">
+          <table>
+            <thead><tr><th>Học sinh</th><th>Lớp</th><th>Mã</th><th>Điểm đón</th><th>Khuôn mặt</th><th></th></tr></thead>
+            <tbody id="stuBody"></tbody>
+          </table>
+          <div id="stuEmpty" class="empty" style="display:none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <div>Chưa có học sinh nào. Bấm <b>Thêm học sinh</b> để bắt đầu.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHECK-IN -->
+      <section class="view" id="view-checkin">
+        <div class="grid" style="grid-template-columns:1.6fr 1fr">
+          <div>
+            <div class="cam" id="camWrap">
+              <video id="video" playsinline muted></video>
+              <canvas id="overlay"></canvas>
+              <div class="hint" id="camHint">Bấm “Mở camera” rồi mời học sinh đi ngang qua ống kính.</div>
+              <div class="rec" id="recBadge" style="display:none"><span class="dot"></span>REC · Camera laptop</div>
+              <div class="fps" id="fpsBadge"></div>
+            </div>
+            <div style="display:flex;gap:12px;margin-top:16px">
+              <button class="btn primary" id="camToggle" style="flex:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="3.5"/></svg><span>Mở camera</span></button>
+              <button class="btn ghost" id="tripReset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3"/><path d="M3 3v5h5"/></svg>Bắt đầu chuyến mới</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="recog" id="recogCard" style="display:none">
+              <div class="avatar" id="recogAv" style="width:48px;height:48px;background:var(--st-running)">?</div>
+              <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:15px" id="recogName">—</div><div class="muted" style="font-size:13px" id="recogSub">—</div></div>
+              <span class="chk on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="15" height="15"><path d="M20 6L9 17l-5-5"/></svg></span>
+            </div>
+
+            <div class="card">
+              <div class="row"><span style="font-weight:600">Đã lên xe</span><span style="font-weight:600;color:var(--st-running)" id="ciCount">0 / 0</span></div>
+              <div class="prog"><i id="ciProg"></i></div>
+              <div class="hr" style="margin:14px 0"></div>
+              <div id="ciList" style="max-height:360px;overflow-y:auto"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHECK-OUT (mock) -->
+      <section class="view" id="view-checkout">
+        <div class="demo-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Màn hình demo — sẽ nối camera check-out ở bước sau.</div>
+        <div class="grid" style="grid-template-columns:1.6fr 1fr">
+          <div class="cam">Camera check-out — bước tiếp theo</div>
+          <div class="card"><div class="sec-title">Đã xuống xe</div><p class="muted">Danh sách sẽ hiển thị ở đây khi nối camera.</p></div>
+        </div>
+      </section>
+
+      <!-- RECON (mock) -->
+      <section class="view" id="view-recon">
+        <div class="demo-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Màn hình demo — đối soát cuối chuyến sẽ nối sau khi có dữ liệu điểm danh.</div>
+        <div class="card"><div class="sec-title">Đối soát cuối chuyến</div><p class="muted">Sẽ so số lên / số xuống và cảnh báo học sinh bị bỏ sót.</p></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<!-- ADD STUDENT MODAL -->
+<div class="overlay" id="addModal">
+  <div class="modal">
+    <div class="mhead">
+      <h3>Thêm học sinh & nạp khuôn mặt</h3>
+      <button class="iconbtn" id="closeAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="mbody">
+      <div>
+        <div class="field"><label>Họ và tên *</label><input class="input" id="fName" placeholder="Nguyễn Minh An"></div>
+        <div class="two">
+          <div class="field"><label>Lớp</label><input class="input" id="fClass" placeholder="3A"></div>
+          <div class="field"><label>Mã học sinh</label><input class="input" id="fId" placeholder="tự tạo nếu bỏ trống"></div>
+        </div>
+        <div class="field"><label>Điểm đón</label><input class="input" id="fPickup" placeholder="12 Nguyễn Huệ"></div>
+        <div class="two">
+          <div class="field"><label>Phụ huynh</label><input class="input" id="fParent" placeholder="Chị Lan"></div>
+          <div class="field"><label>Số điện thoại</label><input class="input" id="fPhone" placeholder="0903…"></div>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>Ảnh khuôn mặt</label>
+          <div class="drop" id="drop">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+            <div style="font-weight:600">Chọn ảnh chân dung rõ mặt</div>
+            <div class="muted" style="font-size:12px">.jpg .png · mỗi ảnh 1 người · tối đa 15 ảnh</div>
+          </div>
+          <input type="file" id="fFiles" accept="image/*" multiple hidden>
+          <div class="thumbs" id="thumbs"></div>
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px">Kết quả kiểm tra (Face Validation)</label>
+        <div id="resultBox">
+          <div class="alert info">
+            <span style="color:var(--secondary);flex:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></span>
+            <div><div class="at" style="font-size:13px">Chờ nạp ảnh</div><div class="ad" style="font-size:12px">Điền tên, chọn ảnh rồi bấm <b>Lưu & kiểm tra</b>. Hệ thống sẽ báo ảnh nào đạt / không đạt và lý do.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mfoot">
+      <span class="muted" id="modalHint" style="font-size:12px"></span>
+      <div style="display:flex;gap:12px">
+        <button class="btn ghost" id="cancelAdd">Đóng</button>
+        <button class="btn primary" id="saveStudent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>Lưu & kiểm tra</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = "";
+const $ = (id)=>document.getElementById(id);
+let allStudents = [];
+let selectedFiles = [];
+
+// ---- navigation ----
+const titles = {
+  dash:["Trang chủ","Xe 51F-234.56 · Tuyến A · Trường Tiểu học Sao Mai"],
+  students:["Học sinh","Danh sách học sinh thường đi xe 51F-234.56"],
+  checkin:["Check-in — Lên xe","Nhận diện khuôn mặt · đánh dấu học sinh đã lên xe"],
+  checkout:["Check-out — Xuống xe","Nhận diện khuôn mặt · đánh dấu học sinh đã xuống"],
+  recon:["Đối soát cuối chuyến","Kiểm tra không bỏ sót học sinh nào trên xe"],
+};
+function go(view){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+  $('view-'+view).classList.add('on');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+  $('pageTitle').textContent = titles[view][0];
+  $('pageSub').textContent = titles[view][1];
+  document.querySelector('.content').scrollTop = 0;
+  if(view!=='checkin' && ciRunning) ciStop();
+  if(view==='students') loadStudents();
+  if(view==='checkin') loadBoard();
+}
+document.querySelectorAll('[data-view]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.view)));
+
+// ---- toast ----
+let toastTimer;
+function toast(msg, isErr){
+  const t=$('toast'); t.textContent=msg; t.classList.toggle('err',!!isErr); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),2800);
+}
+
+// ---- helpers ----
+function initials(name){
+  const parts=name.trim().split(/\s+/);
+  return ((parts[0]?.[0]||'')+(parts[parts.length-1]?.[0]||'')).toUpperCase();
+}
+const palette=['#2B45F9','#7C3AED','#DB2777','#0891B2','#EA580C','#16A34A','#CA8A04'];
+function colorFor(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return palette[h%palette.length];}
+const REASONS={NO_FACE:'Không thấy mặt',MULTIPLE_FACES:'Nhiều mặt trong ảnh',UNREADABLE:'Không đọc được ảnh'};
+function reasonText(r){
+  if(!r) return 'Đạt';
+  if(r.startsWith('LOW_QUALITY:')) return 'Chất lượng thấp ('+r.split(':')[1]+')';
+  return REASONS[r]||r;
+}
+
+// ---- students list ----
+async function loadStudents(){
+  const body=$('stuBody');
+  body.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px"><span class="spinner" style="display:inline-block;color:var(--text-dis)"></span></td></tr>';
+  try{
+    const res=await fetch(API+'/api/v1/students');
+    const data=await res.json();
+    allStudents=data.students||[];
+    renderStudents();
+    updateDashboard(data);
+  }catch(e){
+    body.innerHTML='<tr><td colspan="6" class="empty" style="color:var(--st-critical)">Không tải được danh sách. API có chạy không?</td></tr>';
+  }
+}
+function renderStudents(){
+  const q=($('stuSearch').value||'').toLowerCase().trim();
+  const list=allStudents.filter(s=>!q||[s.fullName,s.className,s.studentId,s.pickupPoint].join(' ').toLowerCase().includes(q));
+  const enrolled=allStudents.filter(s=>s.enrolled).length;
+  $('stuBadges').innerHTML=
+    `<span class="badge b-brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="12" height="12"><path d="M20 6L9 17l-5-5"/></svg>${enrolled} đã enroll</span>`+
+    `<span class="badge b-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>${allStudents.length-enrolled} chưa nạp</span>`;
+  const body=$('stuBody');
+  $('stuEmpty').style.display=allStudents.length? 'none':'block';
+  body.innerHTML=list.map(s=>{
+    const av=s.enrolled?`<div class="avatar" style="background:${colorFor(s.studentId)}">${initials(s.fullName)}</div>`:`<div class="avatar ph">?</div>`;
+    const badge=s.enrolled
+      ?`<span class="badge b-brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="12" height="12"><path d="M20 6L9 17l-5-5"/></svg>Đã enroll</span>`
+      :`<span class="badge b-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>Chưa nạp</span>`;
+    return `<tr>
+      <td><div class="cell-name">${av}<div><div class="n">${esc(s.fullName)}</div><div class="s">${esc(s.parentName||'')}</div></div></div></td>
+      <td>${esc(s.className||'—')}</td>
+      <td class="muted">${esc(s.studentId)}</td>
+      <td class="muted">${esc(s.pickupPoint||'—')}</td>
+      <td>${badge}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="btn sm ghost" onclick="enrollFor('${s.studentId}','${esc(s.fullName)}')">${s.enrolled?'Nạp lại':'Nạp mặt'}</button>
+        <button class="btn sm ghost" onclick="removeStudent('${s.studentId}','${esc(s.fullName)}')" style="color:var(--st-critical)">Xóa</button>
+      </td></tr>`;
+  }).join('');
+}
+function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function updateDashboard(data){
+  $('dashTotal').textContent=data.total??'—';
+  $('dashEnrolled').textContent=data.enrolledCount??'—';
+  $('dashMissing').textContent=(data.total!=null)?(data.total-(data.enrolledCount||0)):'—';
+}
+$('stuSearch').addEventListener('input',renderStudents);
+
+// ---- delete ----
+async function removeStudent(id,name){
+  if(!confirm('Xóa học sinh "'+name+'" và dữ liệu khuôn mặt?')) return;
+  try{
+    const res=await fetch(API+'/api/v1/students/'+encodeURIComponent(id),{method:'DELETE'});
+    if(!res.ok) throw 0;
+    toast('Đã xóa '+name);
+    loadStudents();
+  }catch(e){toast('Xóa thất bại',true);}
+}
+
+// ---- add-student modal ----
+function openModal(prefill){
+  ['fName','fClass','fId','fPickup','fParent','fPhone'].forEach(id=>$(id).value='');
+  $('fId').disabled=false;
+  selectedFiles=[]; renderThumbs(); resetResult();
+  $('modalHint').textContent='';
+  if(prefill){ $('fId').value=prefill.id; $('fName').value=prefill.name; $('fId').disabled=true; $('modalHint').textContent='Nạp thêm ảnh cho học sinh đã có.'; }
+  $('addModal').classList.add('on');
+  $('fName').focus();
+}
+window.enrollFor=(id,name)=>openModal({id,name});
+function closeModal(){$('addModal').classList.remove('on');}
+$('openAdd').addEventListener('click',()=>openModal());
+$('dashAdd').addEventListener('click',()=>openModal());
+$('closeAdd').addEventListener('click',closeModal);
+$('cancelAdd').addEventListener('click',closeModal);
+$('addModal').addEventListener('click',e=>{if(e.target===$('addModal'))closeModal();});
+
+// file picking
+$('drop').addEventListener('click',()=>$('fFiles').click());
+$('fFiles').addEventListener('change',e=>{selectedFiles=Array.from(e.target.files).slice(0,15);renderThumbs();resetResult();});
+;['dragover','dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();}));
+$('drop').addEventListener('drop',e=>{selectedFiles=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith('image/')).slice(0,15);renderThumbs();resetResult();});
+
+function renderThumbs(outcomes){
+  const wrap=$('thumbs');
+  wrap.innerHTML=selectedFiles.map((f,i)=>{
+    let mk='';
+    if(outcomes && outcomes[i]){
+      const ok=outcomes[i].accepted;
+      mk=`<span class="mk ${ok?'ok':'no'}">${ok
+        ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="10" height="10"><path d="M20 6L9 17l-5-5"/></svg>'
+        :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="10" height="10"><path d="M18 6L6 18M6 6l12 12"/></svg>'}</span>`;
+    }
+    return `<div class="t"><img src="${URL.createObjectURL(f)}">${mk}</div>`;
+  }).join('');
+}
+function resetResult(){
+  $('resultBox').innerHTML=`<div class="alert info"><span style="color:var(--secondary);flex:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></span><div><div class="at" style="font-size:13px">Chờ nạp ảnh</div><div class="ad" style="font-size:12px">Điền tên, chọn ảnh rồi bấm <b>Lưu & kiểm tra</b>.</div></div></div>`;
+}
+
+// save
+$('saveStudent').addEventListener('click',saveStudent);
+async function saveStudent(){
+  const name=$('fName').value.trim();
+  if(!name){toast('Nhập họ tên học sinh',true);$('fName').focus();return;}
+  const btn=$('saveStudent'); const orig=btn.innerHTML;
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Đang xử lý…';
+  try{
+    // 1) create/update student metadata
+    let studentId=$('fId').value.trim();
+    if(!$('fId').disabled){
+      const res=await fetch(API+'/api/v1/students',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          student_id:studentId||null,full_name:name,
+          class_name:$('fClass').value.trim(),pickup_point:$('fPickup').value.trim(),
+          parent_name:$('fParent').value.trim(),parent_phone:$('fPhone').value.trim(),
+        })});
+      if(!res.ok) throw new Error('Lưu thông tin thất bại');
+      studentId=(await res.json()).studentId;
+      $('fId').value=studentId;
+    }
+    // 2) enroll images (optional but expected)
+    if(selectedFiles.length===0){
+      toast('Đã lưu thông tin. Chọn ảnh để nạp khuôn mặt.');
+      await loadStudents(); btn.disabled=false; btn.innerHTML=orig; return;
+    }
+    const fd=new FormData();
+    fd.append('student_id',studentId);
+    selectedFiles.forEach(f=>fd.append('images',f));
+    const er=await fetch(API+'/api/v1/face-image/enroll',{method:'POST',body:fd});
+    const result=await er.json();
+    if(!er.ok){
+      showResult(false, result?.detail?.message || 'Nạp ảnh thất bại', null);
+    }else{
+      renderThumbs(result.images);
+      showResult(result.passed, result.summary, result);
+      toast(result.passed?('Đã enroll '+name):'Ảnh chưa đạt — xem chi tiết',!result.passed);
+    }
+    await loadStudents();
+  }catch(e){
+    showResult(false, e.message||'Có lỗi xảy ra', null);
+    toast(e.message||'Có lỗi',true);
+  }finally{
+    btn.disabled=false; btn.innerHTML=orig;
+  }
+}
+
+function showResult(ok, summary, result){
+  let html=`<div class="alert ${ok?'ok':'crit'}"><span style="flex:none;color:${ok?'var(--primary-pressed)':'var(--st-critical)'}">`+
+    (ok?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="18" height="18"><path d="M20 6L9 17l-5-5"/></svg>'
+       :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>')+
+    `</span><div><div class="at" style="font-size:13px">${ok?'Nạp khuôn mặt thành công':'Chưa nạp được'}</div><div class="ad" style="font-size:12px">${esc(summary||'')}</div></div></div>`;
+  if(result && result.images && result.images.length){
+    html+='<div class="result-list">'+result.images.map(im=>{
+      const c=im.accepted?'var(--st-running)':'var(--st-critical)';
+      return `<div class="r"><span class="dot" style="background:${c}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(im.filename)}</span><span style="color:${c};font-weight:500">${reasonText(im.reason)}${im.accepted&&im.angle?' · '+im.angle:''}</span></div>`;
+    }).join('')+'</div>';
+  }
+  $('resultBox').innerHTML=html;
+}
+
+// ---- check-in: live recognition ----
+let ciStream=null, ciRunning=false, ciTimer=null;
+const capCanvas=document.createElement('canvas');
+
+$('camToggle').addEventListener('click',()=>ciRunning?ciStop():ciStart());
+$('tripReset').addEventListener('click',async()=>{
+  if(!confirm('Bắt đầu chuyến mới? Toàn bộ điểm danh hiện tại sẽ bị xóa.')) return;
+  try{ await fetch(API+'/api/v1/attendance/reset',{method:'POST'}); toast('Đã bắt đầu chuyến mới'); loadBoard(); }
+  catch(e){ toast('Không reset được',true); }
+});
+
+$('video').addEventListener('loadedmetadata',()=>{
+  const v=$('video');
+  if(v.videoWidth) $('camWrap').style.aspectRatio=v.videoWidth+' / '+v.videoHeight;
+});
+
+async function ciStart(){
+  try{
+    ciStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:false});
+  }catch(e){ toast('Không mở được camera: '+e.message,true); return; }
+  const v=$('video'); v.srcObject=ciStream; await v.play();
+  try{ await fetch(API+'/api/v1/recognize/start',{method:'POST'}); }catch(e){}
+  ciRunning=true;
+  $('camToggle').querySelector('span').textContent='Tắt camera';
+  $('recBadge').style.display='flex'; $('camHint').style.display='none';
+  loadBoard(); ciLoop();
+}
+function ciStop(){
+  ciRunning=false;
+  if(ciTimer) clearTimeout(ciTimer);
+  if(ciStream){ ciStream.getTracks().forEach(t=>t.stop()); ciStream=null; }
+  $('video').srcObject=null;
+  $('camToggle').querySelector('span').textContent='Mở camera';
+  $('recBadge').style.display='none'; $('camHint').style.display='block'; $('fpsBadge').textContent='';
+  const c=$('overlay'); if(c.getContext){ c.getContext('2d').clearRect(0,0,c.width,c.height); }
+}
+async function ciLoop(){
+  if(!ciRunning) return;
+  const t0=performance.now();
+  try{ await ciCaptureSend(); }catch(e){}
+  const dt=Math.round(performance.now()-t0);
+  $('fpsBadge').textContent=dt+' ms/khung';
+  ciTimer=setTimeout(ciLoop, Math.max(60, 320-dt));
+}
+async function ciCaptureSend(){
+  const v=$('video');
+  if(!v.videoWidth) return;
+  const scale=Math.min(1, 640/v.videoWidth);
+  capCanvas.width=Math.round(v.videoWidth*scale);
+  capCanvas.height=Math.round(v.videoHeight*scale);
+  capCanvas.getContext('2d').drawImage(v,0,0,capCanvas.width,capCanvas.height);
+  const blob=await new Promise(r=>capCanvas.toBlob(r,'image/jpeg',0.82));
+  if(!blob) return;
+  const fd=new FormData(); fd.append('frame',blob,'f.jpg'); fd.append('mode','checkin');
+  const res=await fetch(API+'/api/v1/recognize',{method:'POST',body:fd});
+  if(!res.ok) return;
+  const data=await res.json();
+  drawFaces(data.faces||[]);
+  const marked=(data.faces||[]).filter(f=>f.justMarked);
+  if(marked.length){ showRecog(marked[0]); loadBoard(); toast('✓ '+marked[0].name+' đã lên xe'); }
+}
+function drawFaces(faces){
+  const v=$('video'), c=$('overlay');
+  c.width=v.clientWidth; c.height=v.clientHeight;
+  const ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+  faces.forEach(f=>{
+    const x=f.bbox.x*c.width, y=f.bbox.y*c.height, w=f.bbox.w*c.width, h=f.bbox.h*c.height;
+    const col=f.recognized?'#16A34A':'#DC2626';
+    ctx.strokeStyle=col; ctx.lineWidth=3; ctx.strokeRect(x,y,w,h);
+    const label=f.recognized?(f.name+' · '+f.score.toFixed(2)):(f.name||'?');
+    ctx.font='600 14px "Be Vietnam Pro", sans-serif';
+    const tw=ctx.measureText(label).width;
+    const ly=Math.max(20,y);
+    ctx.fillStyle=col; ctx.fillRect(x, ly-22, tw+14, 22);
+    ctx.fillStyle='#fff'; ctx.fillText(label, x+7, ly-6);
+  });
+}
+function showRecog(f){
+  $('recogCard').style.display='flex';
+  $('recogAv').textContent=initials(f.name);
+  $('recogAv').style.background=colorFor(f.subjectId||f.name);
+  $('recogName').textContent=f.name;
+  $('recogSub').textContent=(f.className?('Lớp '+f.className+' · '):'')+'vừa lên xe';
+}
+async function loadBoard(){
+  try{
+    const d=await (await fetch(API+'/api/v1/attendance')).json();
+    $('ciCount').textContent=d.boardedCount+' / '+d.total;
+    $('ciProg').style.width=(d.total?100*d.boardedCount/d.total:0)+'%';
+    const boarded=d.students.filter(s=>s.boardedAt).sort((a,b)=>(b.boardedAt||'').localeCompare(a.boardedAt||''));
+    const waiting=d.students.filter(s=>!s.boardedAt);
+    const rowHtml=(s,on)=>{
+      const t=on?(s.boardedAt||'').slice(11,16):'';
+      const ic=on?`<span class="chk on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="13" height="13"><path d="M20 6L9 17l-5-5"/></svg></span>`
+                 :`<span class="chk off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13"><circle cx="12" cy="12" r="9"/></svg></span>`;
+      const right=on?`<span class="muted" style="font-size:12px">${t}</span>`:`<span class="badge b-warning">Chưa lên</span>`;
+      return `<div class="li">${ic}<div class="meta"><div class="n"${on?'':' style="color:var(--text-2)"'}>${esc(s.fullName)}</div><div class="s">${esc(s.className||'')}</div></div>${right}</div>`;
+    };
+    const html=[...boarded.map(s=>rowHtml(s,true)),...waiting.map(s=>rowHtml(s,false))].join('');
+    $('ciList').innerHTML=html||'<div class="muted" style="padding:12px 0">Chưa có học sinh đăng ký. Thêm ở tab <b>Học sinh</b>.</div>';
+  }catch(e){}
+}
+
+// ---- health ----
+async function checkHealth(){
+  try{const r=await fetch(API+'/health');const d=await r.json();$('healthText').textContent=d.status==='ok'?'Hoạt động bình thường':'Bất thường';}
+  catch(e){$('healthText').textContent='Không kết nối được';}
+}
+
+// init
+checkHealth();
+loadStudents();
+</script>
+</body>
+</html>

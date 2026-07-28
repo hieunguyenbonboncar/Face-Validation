@@ -29,21 +29,32 @@ def client(tmp_path_factory):
     if not model_ok:
         pytest.skip("embedding model not available")
 
+    from face_validation.attendance import SqliteAttendanceStore
     from face_validation.embed.onnx_embedder import build_embedder
+    from face_validation.roster import SqliteRosterStore
     from face_validation.store import SqliteTemplateStore
 
     store = SqliteTemplateStore(":memory:")
+    roster = SqliteRosterStore(":memory:")
+    attendance = SqliteAttendanceStore(":memory:")
     embedder = build_embedder(cfg)
 
     api_main._components.cache_clear()
     api_main.get_validation_service.cache_clear()
     api_main.get_image_enrollment_service.cache_clear()
+    api_main.get_roster.cache_clear()
+    api_main.get_attendance.cache_clear()
+    api_main.get_recognition_engine.cache_clear()
     api_main._components = lambda: (cfg, embedder, store)  # type: ignore[assignment]
+    api_main.get_roster = lambda: roster  # type: ignore[assignment]
+    api_main.get_attendance = lambda: attendance  # type: ignore[assignment]
 
     with TestClient(api_main.app) as c:
         yield c
 
     store.close()
+    roster.close()
+    attendance.close()
 
 
 def _jpg_bytes(image: np.ndarray) -> bytes:
@@ -141,3 +152,85 @@ class TestImageEnrollEndpoint:
         assert len(body["images"]) == 1
         if body["passed"]:
             assert body["enrolledTemplate"]["persisted"] is True
+
+
+class TestStudentEndpoints:
+    def test_app_page_served(self, client):
+        r = client.get("/")
+        assert r.status_code == 200
+        assert "BonbonFleet" in r.text
+
+    def test_create_list_get_delete(self, client):
+        created = client.post(
+            "/api/v1/students",
+            json={"full_name": "Nguyen An", "class_name": "3A", "pickup_point": "12 NH"},
+        )
+        assert created.status_code == 201
+        sid = created.json()["studentId"]
+        assert sid  # server generated an id
+        assert created.json()["enrolled"] is False
+
+        listed = client.get("/api/v1/students").json()
+        assert listed["total"] >= 1
+        assert any(s["studentId"] == sid for s in listed["students"])
+
+        assert client.get(f"/api/v1/students/{sid}").json()["fullName"] == "Nguyen An"
+        assert client.get("/api/v1/students/nope").status_code == 404
+
+        deleted = client.delete(f"/api/v1/students/{sid}")
+        assert deleted.json()["deleted"] is True
+        assert client.get(f"/api/v1/students/{sid}").status_code == 404
+
+    def test_explicit_id_preserved(self, client):
+        r = client.post("/api/v1/students", json={"student_id": "s_kid", "full_name": "Bao"})
+        assert r.json()["studentId"] == "s_kid"
+        client.delete("/api/v1/students/s_kid")
+
+    def test_blank_name_rejected(self, client):
+        r = client.post("/api/v1/students", json={"full_name": "  "})
+        assert r.status_code == 422
+
+
+class TestRecognitionEndpoints:
+    def test_bad_mode_rejected(self, client):
+        img = _jpg_bytes(np.full((240, 320, 3), 120, dtype=np.uint8))
+        r = client.post(
+            "/api/v1/recognize",
+            files={"frame": ("f.jpg", img, "image/jpeg")},
+            data={"mode": "sideways"},
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"]["code"] == "BAD_MODE"
+
+    def test_unreadable_frame_rejected(self, client):
+        r = client.post(
+            "/api/v1/recognize",
+            files={"frame": ("f.jpg", b"not an image", "image/jpeg")},
+            data={"mode": "checkin"},
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"]["code"] == "UNREADABLE_FRAME"
+
+    def test_faceless_frame_returns_no_faces(self, client):
+        img = _jpg_bytes(np.full((240, 320, 3), 120, dtype=np.uint8))
+        r = client.post(
+            "/api/v1/recognize",
+            files={"frame": ("f.jpg", img, "image/jpeg")},
+            data={"mode": "checkin"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["faces"] == []
+        assert body["frame"] == {"width": 320, "height": 240}
+
+    def test_attendance_board_joins_roster(self, client):
+        client.post("/api/v1/students", json={"student_id": "s_att", "full_name": "Cang"})
+        board = client.get("/api/v1/attendance").json()
+        entry = next(s for s in board["students"] if s["studentId"] == "s_att")
+        assert entry["status"] == "expected"
+        assert board["boardedCount"] == 0
+        client.delete("/api/v1/students/s_att")
+
+    def test_reset_and_start_session(self, client):
+        assert client.post("/api/v1/attendance/reset").json()["reset"] is True
+        assert client.post("/api/v1/recognize/start").json()["ready"] is True

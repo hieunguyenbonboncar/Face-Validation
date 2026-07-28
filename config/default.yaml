@@ -136,6 +136,18 @@ store:
   backend: sqlite
   path: data/templates.db # dữ liệu sinh trắc học — đã bị .gitignore loại trừ
 
+roster:
+  # Nơi lưu thông tin học sinh (tên, lớp, điểm đón, phụ huynh). Tách khỏi `store`:
+  # một bên là metadata mô tả, một bên là vector sinh trắc học. Liên kết qua student_id.
+  backend: sqlite
+  path: data/roster.db
+
+attendance:
+  # Điểm danh của chuyến hiện tại (đã lên / đã xuống). Dữ liệu tạm theo chuyến,
+  # reset mỗi chuyến — để riêng file nên xóa nó không đụng roster hay template.
+  backend: sqlite
+  path: data/attendance.db
+
 recognize:
   # Nhận diện nhiều mặt real-time từ camera, đối chiếu template đã enroll.
   # Ngưỡng match dùng chung với embed.match_min_similarity / match_min_margin.

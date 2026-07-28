@@ -720,6 +720,59 @@ class StoreConfig:
 
 
 @dataclass(frozen=True)
+class RosterConfig:
+    """Where student roster metadata is persisted.
+
+    Separate file from the template store: one holds descriptive metadata, the
+    other biometric vectors. Same enum-like `backend` so a server DB can be
+    swapped in later without touching callers.
+    """
+
+    backend: str = "sqlite"
+    path: str = "data/roster.db"
+
+    @staticmethod
+    def from_dict(d: Any) -> RosterConfig:
+        where = "roster"
+        _check_keys(d, {"backend", "path"}, set(), where)
+        cfg = RosterConfig(
+            backend=_text(d, "backend", where, default="sqlite"),
+            path=_text(d, "path", where, default="data/roster.db"),
+        )
+        if cfg.backend not in ("sqlite", "memory"):
+            raise ConfigError(f"{where}.backend: must be 'sqlite' or 'memory', got {cfg.backend!r}")
+        if cfg.backend == "sqlite" and not cfg.path.strip():
+            raise ConfigError(f"{where}.path: must not be empty for the sqlite backend")
+        return cfg
+
+
+@dataclass(frozen=True)
+class AttendanceConfig:
+    """Where per-trip attendance (boarded/alighted) is persisted.
+
+    Ephemeral trip data, reset each trip, kept in its own file so clearing it
+    never risks the roster or the templates. Same enum-like `backend`.
+    """
+
+    backend: str = "sqlite"
+    path: str = "data/attendance.db"
+
+    @staticmethod
+    def from_dict(d: Any) -> AttendanceConfig:
+        where = "attendance"
+        _check_keys(d, {"backend", "path"}, set(), where)
+        cfg = AttendanceConfig(
+            backend=_text(d, "backend", where, default="sqlite"),
+            path=_text(d, "path", where, default="data/attendance.db"),
+        )
+        if cfg.backend not in ("sqlite", "memory"):
+            raise ConfigError(f"{where}.backend: must be 'sqlite' or 'memory', got {cfg.backend!r}")
+        if cfg.backend == "sqlite" and not cfg.path.strip():
+            raise ConfigError(f"{where}.path: must not be empty for the sqlite backend")
+        return cfg
+
+
+@dataclass(frozen=True)
 class TrackerConfig:
     """Temporal tracking + identity voting for live recognition.
 
@@ -889,6 +942,8 @@ class AppConfig:
     video_validation: VideoValidationConfig = field(default_factory=VideoValidationConfig)
     embed: EmbedConfig = field(default_factory=EmbedConfig)
     store: StoreConfig = field(default_factory=StoreConfig)
+    roster: RosterConfig = field(default_factory=RosterConfig)
+    attendance: AttendanceConfig = field(default_factory=AttendanceConfig)
     recognize: RecognizeConfig = field(default_factory=RecognizeConfig)
     root: Path = PROJECT_ROOT
 
@@ -923,6 +978,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             "video_validation",
             "embed",
             "store",
+            "roster",
+            "attendance",
             "recognize",
         },
         {"detector", "quality", "pose", "enroll", "guide"},
@@ -939,6 +996,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         video_validation=VideoValidationConfig.from_dict(data.get("video_validation", {})),
         embed=EmbedConfig.from_dict(data.get("embed", {})),
         store=StoreConfig.from_dict(data.get("store", {})),
+        roster=RosterConfig.from_dict(data.get("roster", {})),
+        attendance=AttendanceConfig.from_dict(data.get("attendance", {})),
         recognize=RecognizeConfig.from_dict(data.get("recognize", {})),
         root=PROJECT_ROOT,
     )

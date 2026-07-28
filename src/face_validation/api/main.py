@@ -14,13 +14,14 @@ from uuid import uuid4
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from face_validation.attendance import open_attendance
 from face_validation.config import load_config
 from face_validation.embed.onnx_embedder import build_embedder
 from face_validation.image_enrollment import ImageEnrollmentService
+from face_validation.passenger_flow import PassengerFlowDemoStore
 from face_validation.roster import Student, open_roster
 from face_validation.store import open_store
 from face_validation.video_validation import FaceVideoValidationService, VideoValidationSettings
@@ -50,10 +51,9 @@ async def lifespan(_app: FastAPI):
     # `currsize` avoids building the components (and loading the model) just to
     # tear them down when nothing ever used them. `getattr` keeps this robust
     # when a test has swapped `_components` for a plain function.
-    cache_info = getattr(_components, "cache_info", None)
-    if cache_info is not None and cache_info().currsize:
-        _, _, store = _components()
-        store.close()
+    template_store_info = getattr(get_template_store, "cache_info", None)
+    if template_store_info is not None and template_store_info().currsize:
+        get_template_store().close()
     roster_info = getattr(get_roster, "cache_info", None)
     if roster_info is not None and roster_info().currsize:
         get_roster().close()
@@ -62,8 +62,11 @@ async def lifespan(_app: FastAPI):
         get_attendance().close()
     for fn in (
         _components,
+        get_config,
         get_roster,
         get_attendance,
+        get_template_store,
+        get_passenger_flow,
         get_recognition_engine,
         get_validation_service,
         get_image_enrollment_service,
@@ -76,15 +79,26 @@ app = FastAPI(title="Face Validation API", version="0.1.0", lifespan=lifespan)
 
 
 @lru_cache(maxsize=1)
+def get_config():
+    config_path = os.getenv("FACE_VALIDATION_CONFIG")
+    return load_config(config_path) if config_path else load_config()
+
+
+@lru_cache(maxsize=1)
+def get_template_store():
+    """Template access for recognition and CMS reads, independent of the model."""
+    return open_store(get_config())
+
+
+@lru_cache(maxsize=1)
 def _components():
     """Load config + build the embedder and store once, shared by both services.
 
     One embedder (an ONNX model) and one store (a single SQLite connection with
     its own lock) are reused across every request and both endpoints.
     """
-    config_path = os.getenv("FACE_VALIDATION_CONFIG")
-    cfg = load_config(config_path) if config_path else load_config()
-    return cfg, build_embedder(cfg), open_store(cfg)
+    cfg = get_config()
+    return cfg, build_embedder(cfg), get_template_store()
 
 
 @lru_cache(maxsize=1)
@@ -108,15 +122,13 @@ def get_image_enrollment_service() -> ImageEnrollmentService:
 @lru_cache(maxsize=1)
 def get_roster():
     """The student roster store, built once and shared across requests."""
-    cfg, _, _ = _components()
-    return open_roster(cfg)
+    return open_roster(get_config())
 
 
 @lru_cache(maxsize=1)
 def get_attendance():
     """The per-trip attendance store, built once and shared across requests."""
-    cfg, _, _ = _components()
-    return open_attendance(cfg)
+    return open_attendance(get_config())
 
 
 @lru_cache(maxsize=1)
@@ -147,6 +159,11 @@ def get_recognition_engine():
     return RecognitionEngine(recognizer, tracker, cfg.recognize.recognize_every_n)
 
 
+@lru_cache(maxsize=1)
+def get_passenger_flow() -> PassengerFlowDemoStore:
+    return PassengerFlowDemoStore()
+
+
 def _enrolled_ids() -> set[str]:
     """Subject ids that currently have a face template. Loading every template
     is fine at one-bus scale; a larger deployment would add an id-only query."""
@@ -170,6 +187,538 @@ def enroll_page() -> str:
 def app_page() -> str:
     """The single-page attendance web app (students, check-in/out, reconcile)."""
     return _APP_PAGE.read_text(encoding="utf-8")
+
+
+# ───────────────────────────── passenger flow demo ─────────────────────────────
+
+
+class PassengerIn(BaseModel):
+    business_id: str | None = None
+    full_name: str
+    phone: str = ""
+    notes: str = ""
+    vehicle_id: str | None = None
+    contacts: list[dict] = Field(default_factory=list)
+
+
+class PassengerPatchIn(BaseModel):
+    full_name: str | None = None
+    phone: str | None = None
+    notes: str | None = None
+    status: str | None = None
+    contacts: list[dict] = Field(default_factory=list)
+
+
+class VehicleAssignmentIn(BaseModel):
+    vehicle_id: str
+
+
+class ContactIn(BaseModel):
+    full_name: str
+    phone: str
+    relationship: str = "guardian"
+    enable_notification: bool = True
+    enable_messaging: bool = True
+
+
+class DevicePassengerEventIn(BaseModel):
+    passenger_id: str | None = None
+    full_name: str | None = None
+    phone: str = ""
+    lat: float | None = None
+    lng: float | None = None
+    raw_payload: dict = Field(default_factory=dict)
+
+
+class FaceTemplateLinkIn(BaseModel):
+    passenger_id: str
+
+
+def _payload(model: BaseModel) -> dict:
+    dump = getattr(model, "model_dump", None)
+    if dump is not None:
+        return dump(exclude_none=True)
+    return model.dict(exclude_none=True)
+
+
+def _safe_enrolled_ids() -> set[str]:
+    try:
+        return _enrolled_ids()
+    except Exception:
+        return set()
+
+
+def _sample_value(sample: dict, snake: str, camel: str, default=None):
+    return sample.get(snake, sample.get(camel, default))
+
+
+def _api_timestamp(value) -> str:
+    text = str(value or "")
+    if len(text) == 19 and text[10] == " ":
+        return text.replace(" ", "T") + "Z"
+    return text
+
+
+def _face_template_dict(
+    template, updated_at: str, passenger: dict | None, samples: list[dict]
+) -> dict:
+    qualities = [float(vector.quality_score) for vector in template.vectors]
+    angles = list(dict.fromkeys(vector.angle for vector in template.vectors))
+    sample_rows = [
+        {
+            "sampleId": _sample_value(sample, "sample_id", "sampleId"),
+            "angle": sample.get("angle", sample.get("pose", "front")),
+            "qualityScore": float(
+                _sample_value(sample, "quality_score", "qualityScore", 0.0)
+            ),
+            "originalFilename": sample.get(
+                "original_filename",
+                sample.get(
+                    "originalFilename",
+                    sample.get("source_filename", sample.get("sourceFilename", "")),
+                ),
+            ),
+            "source": _sample_value(sample, "source", "source", "face_validation"),
+            "capturedAt": _api_timestamp(
+                sample.get(
+                    "captured_at",
+                    sample.get(
+                        "capturedAt", sample.get("created_at", sample.get("createdAt", ""))
+                    ),
+                )
+            ),
+        }
+        for sample in samples
+    ]
+    for sample in sample_rows:
+        sample_id = sample["sampleId"]
+        sample["cropUrl"] = f"/api/v1/face-samples/{sample_id}/crop"
+        sample["alignedUrl"] = f"/api/v1/face-samples/{sample_id}/aligned"
+    return {
+        "subjectId": template.subject_id,
+        "passenger": passenger,
+        "linked": passenger is not None,
+        "modelName": template.model_name,
+        "embeddingDim": template.embedding_dim,
+        "vectorCount": len(template.vectors),
+        "angles": angles,
+        "qualityAverage": round(sum(qualities) / len(qualities), 5),
+        "qualityMin": round(min(qualities), 5),
+        "qualityMax": round(max(qualities), 5),
+        "updatedAt": _api_timestamp(updated_at),
+        "sampleCount": len(sample_rows),
+        "previewUrl": sample_rows[0]["cropUrl"] if sample_rows else None,
+        "samples": sample_rows,
+    }
+
+
+@app.get("/api/v1/passenger-flow/demo")
+def passenger_flow_demo() -> dict:
+    return get_passenger_flow().snapshot()
+
+
+@app.post("/api/v1/passenger-flow/reset")
+def reset_passenger_flow_demo() -> dict:
+    return get_passenger_flow().reset()
+
+
+@app.get("/api/v1/passenger-flow/day-board")
+def passenger_day_board(day: str | None = None) -> dict:
+    return get_passenger_flow().day_board(day, enrolled_ids=_safe_enrolled_ids())
+
+
+@app.get("/api/v1/notifications")
+def list_notifications(type: str | None = None) -> dict:  # noqa: A002 - API query name
+    notifications = get_passenger_flow().snapshot()["notifications"]
+    if type:
+        notifications = [n for n in notifications if n["type"] == type]
+    return {"notifications": notifications, "total": len(notifications)}
+
+
+@app.get("/api/v1/passengers")
+def list_passengers(
+    business_id: str | None = None,
+    vehicle_id: str | None = None,
+    trip_id: str | None = None,
+) -> dict:
+    return get_passenger_flow().list_passengers(
+        business_id=business_id,
+        vehicle_id=vehicle_id,
+        trip_id=trip_id,
+        enrolled_ids=_safe_enrolled_ids(),
+    )
+
+
+@app.post("/api/v1/passengers", status_code=201)
+def create_passenger(payload: PassengerIn) -> dict:
+    try:
+        return get_passenger_flow().create_passenger(_payload(payload))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "INVALID_PASSENGER", "message": str(exc)}
+        ) from exc
+
+
+@app.get("/api/v1/passengers/{passenger_id}")
+def get_passenger(passenger_id: str) -> dict:
+    passenger = get_passenger_flow().get_passenger(passenger_id)
+    if passenger is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return passenger
+
+
+@app.patch("/api/v1/passengers/{passenger_id}")
+def update_passenger(passenger_id: str, payload: PassengerPatchIn) -> dict:
+    try:
+        passenger = get_passenger_flow().update_passenger(passenger_id, _payload(payload))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "INVALID_PASSENGER", "message": str(exc)}
+        ) from exc
+    if passenger is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return passenger
+
+
+@app.post("/api/v1/passengers/{passenger_id}/assign-vehicle")
+def assign_passenger_vehicle(passenger_id: str, payload: VehicleAssignmentIn) -> dict:
+    passenger = get_passenger_flow().assign_vehicle(passenger_id, payload.vehicle_id)
+    if passenger is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return passenger
+
+
+@app.post("/api/v1/passengers/{passenger_id}/unassign-vehicle")
+def unassign_passenger_vehicle(passenger_id: str) -> dict:
+    passenger = get_passenger_flow().assign_vehicle(passenger_id, None)
+    if passenger is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return passenger
+
+
+@app.get("/api/v1/passengers/{passenger_id}/contacts")
+def list_passenger_contacts(passenger_id: str) -> dict:
+    contacts = get_passenger_flow().contacts_for(passenger_id)
+    if contacts is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return {"contacts": contacts, "total": len(contacts)}
+
+
+@app.post("/api/v1/passengers/{passenger_id}/contacts", status_code=201)
+def add_passenger_contact(passenger_id: str, payload: ContactIn) -> dict:
+    if get_passenger_flow().get_passenger(passenger_id) is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return get_passenger_flow().add_contact(passenger_id, _payload(payload))
+
+
+@app.get("/api/v1/passengers/{passenger_id}/events")
+def list_passenger_events(passenger_id: str) -> dict:
+    events = get_passenger_flow().events_for(passenger_id)
+    if events is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return {"events": events, "total": len(events)}
+
+
+@app.get("/api/v1/passengers/{passenger_id}/alarms")
+def list_passenger_alarms(passenger_id: str) -> dict:
+    alarms = get_passenger_flow().alarms_for(passenger_id)
+    if alarms is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
+        )
+    return {"alarms": alarms, "total": len(alarms)}
+
+
+@app.get("/api/v1/trips")
+def list_trips(business_id: str | None = None, status: str | None = None) -> dict:
+    return get_passenger_flow().list_trips(business_id=business_id, status=status)
+
+
+@app.get("/api/v1/trips/business/{business_id}")
+def list_business_trips(business_id: str, status: str | None = None) -> dict:
+    return get_passenger_flow().list_trips(business_id=business_id, status=status)
+
+
+@app.get("/api/v1/trips/{trip_id}")
+def get_trip(trip_id: str) -> dict:
+    trip = get_passenger_flow().get_trip(trip_id)
+    if trip is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such trip."}
+        )
+    return trip
+
+
+@app.post("/api/v1/trips/{trip_id}/checkout")
+def checkout_trip(trip_id: str) -> dict:
+    result = get_passenger_flow().checkout_trip(trip_id)
+    if result is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "No such trip."}
+        )
+    return result
+
+
+@app.post("/api/v1/devices/{device_name}/passengers/check-in")
+def device_passenger_check_in(device_name: str, payload: DevicePassengerEventIn) -> dict:
+    try:
+        return get_passenger_flow().device_check_in(device_name, _payload(payload))
+    except KeyError as exc:
+        status = 404 if str(exc).strip("'") in {"device", "passenger"} else 400
+        raise HTTPException(
+            status_code=status,
+            detail={"code": "NOT_FOUND", "message": f"No such {str(exc).strip(chr(39))}."},
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "NO_ACTIVE_TRIP", "message": str(exc)},
+        ) from exc
+
+
+@app.post("/api/v1/devices/{device_name}/passengers/check-out")
+def device_passenger_check_out(device_name: str, payload: DevicePassengerEventIn) -> dict:
+    try:
+        return get_passenger_flow().device_check_out(device_name, _payload(payload))
+    except KeyError as exc:
+        status = 404 if str(exc).strip("'") in {"device", "passenger"} else 400
+        raise HTTPException(
+            status_code=status,
+            detail={"code": "NOT_FOUND", "message": f"No such {str(exc).strip(chr(39))}."},
+        ) from exc
+    except ValueError as exc:
+        code = "PASSENGER_REQUIRED" if "passenger_id" in str(exc) else "NO_ACTIVE_TRIP"
+        status = 422 if code == "PASSENGER_REQUIRED" else 409
+        raise HTTPException(
+            status_code=status,
+            detail={"code": code, "message": str(exc)},
+        ) from exc
+
+
+def _face_template_rows() -> list[dict]:
+    store = get_template_store()
+    metadata_loader = getattr(store, "all_with_metadata", None)
+    records = metadata_loader() if metadata_loader is not None else [
+        (template, "") for template in store.all()
+    ]
+    sample_loader = getattr(store, "face_samples", None)
+    flow = get_passenger_flow()
+    rows = []
+    for template, updated_at in records:
+        samples = sample_loader(template.subject_id) if sample_loader is not None else []
+        rows.append(
+            _face_template_dict(
+                template,
+                updated_at,
+                flow.get_passenger(template.subject_id),
+                samples,
+            )
+        )
+    return rows
+
+
+@app.get("/api/v1/face-templates")
+def list_face_templates() -> dict:
+    rows = _face_template_rows()
+    return {
+        "templates": rows,
+        "total": len(rows),
+        "vectorCount": sum(row["vectorCount"] for row in rows),
+        "sampleCount": sum(row["sampleCount"] for row in rows),
+        "linkedCount": sum(1 for row in rows if row["linked"]),
+        "orphanCount": sum(1 for row in rows if not row["linked"]),
+    }
+
+
+@app.get("/api/v1/face-templates/{subject_id}")
+def get_face_template(subject_id: str) -> dict:
+    row = next(
+        (template for template in _face_template_rows() if template["subjectId"] == subject_id),
+        None,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "NOT_FOUND", "message": "No such face template."},
+        )
+    return row
+
+
+@app.post("/api/v1/face-templates/{subject_id}/link")
+def link_face_template(subject_id: str, payload: FaceTemplateLinkIn) -> dict:
+    passenger_id = payload.passenger_id.strip()
+    passenger = get_passenger_flow().get_passenger(passenger_id)
+    if passenger is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "PASSENGER_NOT_FOUND", "message": "No such passenger."},
+        )
+    store = get_template_store()
+    if store.get(subject_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "TEMPLATE_NOT_FOUND", "message": "No such face template."},
+        )
+    if subject_id == passenger_id:
+        return get_face_template(subject_id)
+    if subject_id != passenger_id and store.get(passenger_id) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TARGET_ALREADY_ENROLLED",
+                "message": "The target passenger already has a face template.",
+            },
+        )
+    reassign = getattr(store, "reassign_subject", None)
+    if reassign is None:
+        raise HTTPException(
+            status_code=501,
+            detail={"code": "NOT_SUPPORTED", "message": "This store cannot relink templates."},
+        )
+    try:
+        reassign(subject_id, passenger_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "TARGET_ALREADY_ENROLLED", "message": str(exc)},
+        ) from exc
+    return get_face_template(passenger_id)
+
+
+@app.get("/api/v1/face-samples/{sample_id}/{variant}")
+def get_face_sample_image(sample_id: str, variant: str):
+    if variant not in {"crop", "aligned"}:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "BAD_VARIANT", "message": "variant must be crop or aligned."},
+        )
+    store = get_template_store()
+    image_reader = getattr(store, "read_face_sample_image", None)
+    data = image_reader(sample_id, variant) if image_reader is not None else None
+    if data is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "NOT_FOUND", "message": "No such face sample image."},
+        )
+    return Response(
+        content=data,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@app.post("/api/v1/passenger-flow/recognize/start")
+def start_passenger_recognition_session() -> dict:
+    with _recognize_lock:
+        count = _start_scan_session()
+    return {"ready": True, "templateCount": count}
+
+
+@app.post("/api/v1/passenger-flow/recognize")
+async def recognize_passenger_frame(
+    frame: Annotated[UploadFile, File()],
+    mode: Annotated[str, Form()] = "checkin",
+) -> dict:
+    if mode not in ("checkin", "checkout"):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "BAD_MODE", "message": "mode must be 'checkin' or 'checkout'."},
+        )
+
+    data = await _read_capped(frame, MAX_FRAME_BYTES)
+    arr = np.frombuffer(data, dtype=np.uint8)
+    image = cv2.imdecode(arr, cv2.IMREAD_COLOR) if arr.size else None
+    if image is None:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "UNREADABLE_FRAME", "message": "Could not decode the frame."},
+        )
+
+    height, width = image.shape[:2]
+    flow = get_passenger_flow()
+    engine = get_recognition_engine()
+    event_route = "check-in" if mode == "checkin" else "check-out"
+    faces: list[dict] = []
+
+    with _recognize_lock:
+        for tracked in engine.process(image):
+            subject_id = tracked.subject_id
+            box = _normalized_box(tracked.bbox, width, height)
+            if subject_id is None:
+                faces.append(
+                    {
+                        "trackId": tracked.track_id,
+                        "recognized": False,
+                        "subjectId": None,
+                        "name": "Nguoi la" if tracked.attempted else "",
+                        "score": round(float(tracked.score), 3),
+                        "bbox": box,
+                        "status": "unknown",
+                        "justMarked": False,
+                    }
+                )
+                continue
+
+            passenger = flow.get_passenger(subject_id)
+            if passenger is None:
+                faces.append(
+                    {
+                        "trackId": tracked.track_id,
+                        "recognized": True,
+                        "subjectId": subject_id,
+                        "name": subject_id,
+                        "score": round(float(tracked.score), 3),
+                        "bbox": box,
+                        "status": "not_passenger",
+                        "justMarked": False,
+                    }
+                )
+                continue
+
+            result = (
+                flow.device_check_in(
+                    "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
+                )
+                if mode == "checkin"
+                else flow.device_check_out(
+                    "dashcam-51f", {"passenger_id": subject_id, "disable_toggle": True}
+                )
+            )
+            marked = not (result.get("alreadyOpen") or result.get("alreadyClosed"))
+            faces.append(
+                {
+                    "trackId": tracked.track_id,
+                    "recognized": True,
+                    "subjectId": subject_id,
+                    "name": passenger["fullName"],
+                    "score": round(float(tracked.score), 3),
+                    "bbox": box,
+                    "status": result["event"]["eventType"] if result["event"] else "unchanged",
+                    "justMarked": marked,
+                    "event": result["event"],
+                }
+            )
+
+    return {
+        "faces": faces,
+        "frame": {"width": width, "height": height},
+        "mode": mode,
+        "eventRoute": event_route,
+    }
 
 
 # ──────────────────────────── student roster ────────────────────────────

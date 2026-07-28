@@ -23,6 +23,7 @@ from face_validation.enroll.buckets import NO_BUCKET, BucketSet
 from face_validation.enroll.collector import BucketCollector, CapturedFrame
 from face_validation.enroll.selector import select_frames
 from face_validation.pipeline import FrameResult, ValidationPipeline
+from face_validation.store.sqlite_store import FaceSampleWrite
 from face_validation.types import LMK_LEFT_EYE, LMK_NOSE, LMK_RIGHT_EYE
 
 
@@ -31,6 +32,13 @@ class FrameProcessor(Protocol):
     def buckets(self) -> BucketSet: ...
 
     def process(self, frame) -> FrameResult: ...
+
+
+def _jpeg_bytes(image) -> bytes:
+    ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if not ok:
+        raise RuntimeError("failed to encode retained video face sample as JPEG")
+    return encoded.tobytes()
 
 
 @dataclass(frozen=True)
@@ -412,7 +420,31 @@ class FaceVideoValidationService:
 
         persisted = False
         if passed and subject_id and self._store is not None:
-            self._store.upsert(template)
+            replace_with_samples = getattr(self._store, "replace_with_samples", None)
+            if callable(replace_with_samples):
+                samples = []
+                for index, frame in enumerate(selected):
+                    aligned = align_face(frame.image, frame.landmarks)
+                    clipped = frame.bbox.clipped_to(
+                        int(frame.image.shape[1]), int(frame.image.shape[0])
+                    )
+                    x1, y1, x2, y2 = clipped.as_int_tuple()
+                    crop = frame.image[y1:y2, x1:x2]
+                    if not crop.size:
+                        crop = aligned
+                    samples.append(
+                        FaceSampleWrite(
+                            crop_jpeg=_jpeg_bytes(crop),
+                            aligned_jpeg=_jpeg_bytes(aligned),
+                            pose=_bucket_to_angle(frame.bucket),
+                            quality_score=float(frame.score),
+                            source_filename=f"{request_id}_{index:02d}.jpg",
+                            captured_at_ms=int(round(frame.timestamp * 1000)),
+                        )
+                    )
+                replace_with_samples(template, samples)
+            else:
+                self._store.upsert(template)
             persisted = True
 
         return EnrolledTemplate(

@@ -15,12 +15,15 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 from face_validation.config import AppConfig
+from face_validation.embed.align import align_face
 from face_validation.embed.template import TemplateBuildInput, build_multi_vector_template
 from face_validation.pipeline import ValidationPipeline
-from face_validation.types import Frame
+from face_validation.store.sqlite_store import FaceSampleWrite
+from face_validation.types import BBox, Frame
 from face_validation.video_validation import EnrolledTemplate, _bucket_to_angle
 
 
@@ -72,6 +75,12 @@ class ImageEnrollmentResult:
                 self.enrolled_template.to_dict() if self.enrolled_template is not None else None
             ),
         }
+
+
+@dataclass(frozen=True)
+class _AcceptedImage:
+    build_input: TemplateBuildInput
+    bbox: BBox
 
 
 class ImageEnrollmentService:
@@ -135,12 +144,14 @@ class ImageEnrollmentService:
         pipeline = self._pipeline_factory()
         outcomes: list[ImageOutcome] = []
         build_inputs: list[TemplateBuildInput] = []
+        accepted_images: list[_AcceptedImage] = []
 
         for i, (filename, image) in enumerate(images):
-            outcome, build_input = self._evaluate_image(pipeline, i, filename, image)
+            outcome, accepted_image = self._evaluate_image(pipeline, i, filename, image)
             outcomes.append(outcome)
-            if build_input is not None:
-                build_inputs.append(build_input)
+            if accepted_image is not None:
+                accepted_images.append(accepted_image)
+                build_inputs.append(accepted_image.build_input)
 
         accepted = len(build_inputs)
         errors: list[str] = []
@@ -156,7 +167,13 @@ class ImageEnrollmentService:
             )
             persisted = False
             if subject_id and self._store is not None:
-                self._store.upsert(template)
+                replace_with_samples = getattr(self._store, "replace_with_samples", None)
+                if callable(replace_with_samples):
+                    samples = [self._prepare_sample(item) for item in accepted_images]
+                    replace_with_samples(template, samples)
+                else:
+                    # Preserve compatibility with non-SQLite TemplateStore backends.
+                    self._store.upsert(template)
                 persisted = True
             enrolled = EnrolledTemplate(
                 subject_id=subject_id,
@@ -180,7 +197,7 @@ class ImageEnrollmentService:
 
     def _evaluate_image(
         self, pipeline: ValidationPipeline, index: int, filename: str, image: np.ndarray
-    ) -> tuple[ImageOutcome, TemplateBuildInput | None]:
+    ) -> tuple[ImageOutcome, _AcceptedImage | None]:
         if image is None or image.size == 0:
             return ImageOutcome(filename, False, "UNREADABLE", "", 0.0), None
 
@@ -207,7 +224,46 @@ class ImageEnrollmentService:
             timestamp_ms=index,
             image_id=filename,
         )
-        return ImageOutcome(filename, True, "", angle, round(float(result.score), 5)), build_input
+        accepted_image = _AcceptedImage(build_input=build_input, bbox=result.primary.bbox)
+        return ImageOutcome(
+            filename, True, "", angle, round(float(result.score), 5)
+        ), accepted_image
+
+    @staticmethod
+    def _prepare_sample(accepted: _AcceptedImage) -> FaceSampleWrite:
+        build_input = accepted.build_input
+        aligned = align_face(build_input.image, build_input.landmarks)
+        crop = ImageEnrollmentService._face_crop(
+            build_input.image, accepted.bbox, fallback=aligned
+        )
+        return FaceSampleWrite(
+            crop_jpeg=ImageEnrollmentService._encode_jpeg(crop),
+            aligned_jpeg=ImageEnrollmentService._encode_jpeg(aligned),
+            pose=build_input.angle,
+            quality_score=float(build_input.quality_score),
+            source_filename=build_input.image_id,
+            captured_at_ms=int(build_input.timestamp_ms),
+        )
+
+    @staticmethod
+    def _face_crop(image: np.ndarray, bbox: BBox, *, fallback: np.ndarray) -> np.ndarray:
+        clipped = bbox.clipped_to(int(image.shape[1]), int(image.shape[0]))
+        x1, y1, x2, y2 = clipped.as_int_tuple()
+        crop = image[y1:y2, x1:x2]
+        if crop.size:
+            return crop
+
+        # A detector should never accept an out-of-frame box. Keeping the
+        # aligned face as the retained crop is still privacy-conscious and lets
+        # custom/test pipelines persist a coherent gallery.
+        return fallback.copy()
+
+    @staticmethod
+    def _encode_jpeg(image: np.ndarray) -> bytes:
+        ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        if not ok:
+            raise RuntimeError("failed to encode retained face sample as JPEG")
+        return encoded.tobytes()
 
     @staticmethod
     def _summary(passed: bool, accepted: int, total: int) -> str:

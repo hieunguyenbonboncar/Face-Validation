@@ -309,6 +309,9 @@ def test_passing_video_persists_template(tmp_path):
         result = _passing_stream(cfg, tmp_path, embedder=FakeEmbedder(), store=store)
         assert result.enrolled_template.persisted is True
         assert store.get("student_42") is not None
+        samples = store.face_samples("student_42")
+        assert len(samples) == result.enrolled_template.vector_count
+        assert {sample["pose"] for sample in samples} == {"front", "left", "right"}
 
 
 def test_failing_video_does_not_persist(tmp_path):

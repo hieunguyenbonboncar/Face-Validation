@@ -260,6 +260,16 @@ class DevicePassengerEventIn(BaseModel):
     raw_payload: dict = Field(default_factory=dict)
 
 
+class TripStartIn(BaseModel):
+    business_id: str | None = None
+    businessId: str | None = None
+    vehicle_id: str | None = None
+    vehicleId: str | None = None
+    driver_name: str | None = None
+    driverName: str | None = None
+    name: str = "Chuyen moi"
+
+
 class FaceTemplateLinkIn(BaseModel):
     passenger_id: str
 
@@ -346,6 +356,52 @@ def _face_template_dict(
     }
 
 
+def _face_media_for_passenger(passenger_id: str) -> list[dict]:
+    store = get_template_store()
+    template = store.get(passenger_id)
+    if template is None:
+        return []
+    sample_loader = getattr(store, "face_samples", None)
+    samples = sample_loader(passenger_id) if sample_loader is not None else []
+    media = []
+    for sample in samples:
+        sample_id = _sample_value(sample, "sample_id", "sampleId")
+        media.append(
+            {
+                "mediaId": sample_id,
+                "type": "face_validation_sample",
+                "sampleId": sample_id,
+                "subjectId": passenger_id,
+                "angle": sample.get("angle", sample.get("pose", "front")),
+                "qualityScore": float(
+                    _sample_value(sample, "quality_score", "qualityScore", 0.0)
+                ),
+                "cropUrl": f"/api/v1/face-samples/{sample_id}/crop",
+                "alignedUrl": f"/api/v1/face-samples/{sample_id}/aligned",
+                "capturedAt": _api_timestamp(
+                    sample.get(
+                        "captured_at",
+                        sample.get(
+                            "capturedAt",
+                            sample.get("created_at", sample.get("createdAt", "")),
+                        ),
+                    )
+                ),
+            }
+        )
+    if media:
+        return media
+    return [
+        {
+            "mediaId": f"{passenger_id}:template",
+            "type": "face_template",
+            "subjectId": passenger_id,
+            "vectorCount": len(template.vectors),
+            "modelName": template.model_name,
+        }
+    ]
+
+
 @app.get("/api/v1/passenger-flow/demo")
 def passenger_flow_demo() -> dict:
     return get_passenger_flow().snapshot()
@@ -400,6 +456,7 @@ def get_passenger(passenger_id: str) -> dict:
         raise HTTPException(
             status_code=404, detail={"code": "NOT_FOUND", "message": "No such passenger."}
         )
+    passenger["media"] = _face_media_for_passenger(passenger_id)
     return passenger
 
 
@@ -495,6 +552,17 @@ def get_trip(trip_id: str) -> dict:
             status_code=404, detail={"code": "NOT_FOUND", "message": "No such trip."}
         )
     return trip
+
+
+@app.post("/api/v1/trips/check-in")
+def start_trip(payload: TripStartIn) -> dict:
+    try:
+        return get_passenger_flow().start_trip(_payload(payload))
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "NOT_FOUND", "message": f"No such {str(exc).strip(chr(39))}."},
+        ) from exc
 
 
 @app.post("/api/v1/trips/{trip_id}/checkout")

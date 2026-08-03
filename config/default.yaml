@@ -6,8 +6,8 @@
 
 capture:
   webcam_index: 0
-  width: 1280
-  height: 720
+  width: 640 # hạ từ 1280 để nhẹ đọc/encode; detect vẫn resize về 640 nên không đổi độ chính xác
+  height: 360 # giữ tỉ lệ 16:9
   fps: 30
   fourcc: MJPG # MJPG cho phép webcam USB đạt FPS cao ở độ phân giải lớn
   mirror: true # lật ngang như gương — trực giác hơn cho người đang tự enroll

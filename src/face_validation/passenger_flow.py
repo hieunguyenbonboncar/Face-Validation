@@ -12,9 +12,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+_LOCAL_TZ = timezone(timedelta(hours=7))
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _local_date(value: str) -> str:
+    return datetime.fromisoformat(value).astimezone(_LOCAL_TZ).date().isoformat()
 
 
 def _id(prefix: str) -> str:
@@ -64,6 +70,7 @@ class Passenger:
         vehicle: dict | None = None,
         contacts: list[Contact] | None = None,
         enrolled: bool = False,
+        media: list[dict] | None = None,
     ) -> dict:
         return {
             "passengerId": self.passenger_id,
@@ -77,7 +84,7 @@ class Passenger:
             "vehicleId": self.vehicle_id,
             "vehicle": vehicle,
             "contacts": [c.to_dict() for c in contacts or []],
-            "media": [],
+            "media": list(media or []),
             "faceEnrolled": enrolled,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
@@ -493,6 +500,41 @@ class PassengerFlowDemoStore:
             trip = self.trips.get(trip_id)
             return self._trip_dict(trip) if trip else None
 
+    def start_trip(self, payload: dict) -> dict:
+        with self._lock:
+            vehicle_id = str(payload.get("vehicle_id") or payload.get("vehicleId") or "").strip()
+            if not vehicle_id:
+                vehicle_id = "veh_51f"
+            if vehicle_id not in self.vehicles:
+                raise KeyError("vehicle")
+
+            active = self._active_trip_for_vehicle(vehicle_id)
+            if active is not None:
+                return {"trip": self._trip_dict(active), "alreadyActive": True}
+
+            business_id = str(
+                payload.get("business_id")
+                or payload.get("businessId")
+                or self.business["businessId"]
+            )
+            trip_id = _id("trip")
+            driver_name = str(
+                payload.get("driver_name") or payload.get("driverName") or "Tai xe demo"
+            ).strip()
+            name = str(payload.get("name") or "Chuyen moi").strip()
+            self.trips[trip_id] = {
+                "tripId": trip_id,
+                "businessId": business_id,
+                "vehicleId": vehicle_id,
+                "driverName": driver_name,
+                "startedAt": _now(),
+                "endedAt": "",
+                "status": "active",
+                "name": name,
+            }
+            self.vehicles[vehicle_id]["status"] = "running"
+            return {"trip": self._trip_dict(self.trips[trip_id]), "alreadyActive": False}
+
     def device_check_in(self, device_name: str, payload: dict) -> dict:
         return self._device_event(device_name, payload, requested_type="check_in")
 
@@ -506,8 +548,6 @@ class PassengerFlowDemoStore:
                 raise KeyError("device")
             vehicle_id = device["vehicleId"]
             active_trip = self._active_trip_for_vehicle(vehicle_id)
-            if active_trip is None:
-                raise ValueError("device vehicle has no active trip")
             passenger_id = str(
                 payload.get("passenger_id") or payload.get("passengerId") or ""
             ).strip()
@@ -534,32 +574,35 @@ class PassengerFlowDemoStore:
                 passenger.vehicle_id = vehicle_id
                 passenger.updated_at = _now()
 
-            trip_id = active_trip["tripId"]
+            active_trip_id = active_trip["tripId"] if active_trip else None
+            trip_id = active_trip_id
             event_type = requested_type
             disable_toggle = bool(payload.get("disable_toggle") or payload.get("disableToggle"))
-            open_check_in = self._has_open_check_in(passenger_id, vehicle_id)
-            if requested_type == "check_in" and open_check_in:
+            open_check_in = self._open_check_in_event(passenger_id, vehicle_id)
+            if requested_type == "check_in" and open_check_in is not None:
                 if disable_toggle:
-                    last = self._last_relevant_event(passenger_id, vehicle_id, trip_id)
                     return {
                         "autoCreated": auto_created,
                         "toggledToCheckout": False,
                         "alreadyOpen": True,
                         "passenger": self._passenger_dict(passenger),
-                        "event": self._event_dict(last) if last else None,
-                        "activeTrip": self._trip_dict(active_trip) if active_trip else None,
+                        "event": self._event_dict(open_check_in),
+                        "activeTrip": self._trip_dict(active_trip),
                     }
+                trip_id = open_check_in.trip_id
                 event_type = "check_out"
-            if requested_type == "check_out" and not open_check_in:
-                last = self._last_relevant_event(passenger_id, vehicle_id, trip_id)
+            if requested_type == "check_out" and open_check_in is None:
+                last = self._last_relevant_event(passenger_id, vehicle_id, active_trip_id)
                 return {
                     "autoCreated": auto_created,
                     "toggledToCheckout": False,
                     "alreadyClosed": True,
                     "passenger": self._passenger_dict(passenger),
                     "event": self._event_dict(last) if last else None,
-                    "activeTrip": self._trip_dict(active_trip) if active_trip else None,
+                    "activeTrip": self._trip_dict(active_trip),
                 }
+            if requested_type == "check_out" and open_check_in is not None:
+                trip_id = open_check_in.trip_id
             event = PassengerEvent(
                 event_id=_id("evt"),
                 passenger_id=passenger_id,
@@ -578,7 +621,7 @@ class PassengerFlowDemoStore:
                 "toggledToCheckout": requested_type == "check_in" and event_type == "check_out",
                 "passenger": self._passenger_dict(passenger),
                 "event": self._event_dict(event),
-                "activeTrip": self._trip_dict(active_trip) if active_trip else None,
+                "activeTrip": self._trip_dict(active_trip),
             }
 
     def checkout_trip(self, trip_id: str) -> dict | None:
@@ -589,15 +632,17 @@ class PassengerFlowDemoStore:
             if trip["status"] != "completed":
                 trip["status"] = "completed"
                 trip["endedAt"] = _now()
+                if self._active_trip_for_vehicle(trip["vehicleId"]) is None:
+                    self.vehicles[trip["vehicleId"]]["status"] = "stopped"
             created = self._handle_missing_checkouts(trip_id, trip["vehicleId"])
             return {"trip": self._trip_dict(trip), "alarms": [a.to_dict() for a in created]}
 
     def day_board(self, day: str | None = None, *, enrolled_ids: set[str] | None = None) -> dict:
         with self._lock:
             rows = []
-            selected = day or datetime.now(timezone.utc).date().isoformat()
+            selected = day or datetime.now(_LOCAL_TZ).date().isoformat()
             for trip in self.trips.values():
-                trip_day = trip["startedAt"][:10]
+                trip_day = _local_date(trip["startedAt"])
                 if trip_day != selected:
                     continue
                 trip_events = [e for e in self.events if e.trip_id == trip["tripId"]]
@@ -721,21 +766,21 @@ class PassengerFlowDemoStore:
             None,
         )
 
-    def _has_open_check_in(self, passenger_id: str, vehicle_id: str) -> bool:
-        open_trip_id = self._active_trip_for_vehicle(vehicle_id)
-        trip_id = open_trip_id["tripId"] if open_trip_id else None
+    def _open_check_in_event(
+        self, passenger_id: str, vehicle_id: str
+    ) -> PassengerEvent | None:
         relevant = [
             e
             for e in self.events
             if (
                 e.passenger_id == passenger_id
                 and e.vehicle_id == vehicle_id
-                and e.trip_id == trip_id
             )
         ]
         if not relevant:
-            return False
-        return relevant[-1].event_type == "check_in"
+            return None
+        last = relevant[-1]
+        return last if last.event_type == "check_in" else None
 
     def _last_relevant_event(
         self, passenger_id: str, vehicle_id: str, trip_id: str | None
@@ -752,13 +797,18 @@ class PassengerFlowDemoStore:
         return relevant[-1] if relevant else None
 
     def _passenger_dict(
-        self, passenger: Passenger, *, enrolled_ids: set[str] | None = None
+        self,
+        passenger: Passenger,
+        *,
+        enrolled_ids: set[str] | None = None,
+        media: list[dict] | None = None,
     ) -> dict:
         vehicle = self.vehicles.get(passenger.vehicle_id or "")
         return passenger.to_dict(
             vehicle=vehicle,
             contacts=self.contacts.get(passenger.passenger_id, []),
             enrolled=passenger.passenger_id in enrolled_ids if enrolled_ids is not None else False,
+            media=media,
         )
 
     def _event_dict(self, event: PassengerEvent) -> dict:

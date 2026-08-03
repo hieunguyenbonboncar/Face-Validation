@@ -281,7 +281,7 @@ class LocalCameraRecognitionService:
                 ok, encoded = cv2.imencode(
                     ".jpg",
                     rendered,
-                    [cv2.IMWRITE_JPEG_QUALITY, 90],
+                    [cv2.IMWRITE_JPEG_QUALITY, 60],
                 )
                 if not ok:
                     raise RuntimeError("could not encode local camera frame as JPEG")

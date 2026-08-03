@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{
   --primary:#51C09F;--primary-pressed:#429D82;--primary-subtle:#EEF9F5;--on-primary:#143028;
@@ -19,10 +21,10 @@
 html,body{height:100%}
 body{font-family:"Be Vietnam Pro",system-ui,sans-serif;color:var(--text);background:var(--sunken);font-size:14px;line-height:1.45}
 button,input,select{font:inherit}button{cursor:pointer}svg{display:block;flex:none}
-.app{display:grid;grid-template-columns:252px 1fr;height:100vh;overflow:hidden}
+.app{display:grid;grid-template-columns:252px 1fr;height:100vh;overflow:hidden;transition:grid-template-columns .18s ease}.app.collapsed{grid-template-columns:76px 1fr}
 .side{background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:10px;padding:8px 10px 18px}.logo{width:36px;height:36px;border-radius:10px;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center;font-weight:600}.brand .n{font-size:15px;font-weight:600}.brand .s{font-size:11px;color:var(--text-2)}
-.nav{display:flex;flex-direction:column;gap:3px}.nav .lbl{font-size:11px;font-weight:600;color:var(--text-dis);text-transform:uppercase;letter-spacing:.04em;padding:14px 12px 6px}.nav button{border:0;background:transparent;color:var(--text-2);display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-sm);font-size:14px;font-weight:500;text-align:left}.nav button svg{width:20px;height:20px}.nav button:hover{background:var(--sunken);color:var(--text)}.nav button.on{background:var(--primary-subtle);color:var(--primary-pressed);font-weight:600}.nav .count{margin-left:auto;background:var(--st-critical);color:#fff;border-radius:var(--r-pill);font-size:11px;font-weight:600;min-width:20px;text-align:center;padding:1px 6px}
+.nav{display:flex;flex-direction:column;gap:3px}.nav .lbl{font-size:11px;font-weight:600;color:var(--text-dis);text-transform:uppercase;letter-spacing:.04em;padding:14px 12px 6px}.nav button{border:0;background:transparent;color:var(--text-2);display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-sm);font-size:14px;font-weight:500;text-align:left}.nav button svg{width:20px;height:20px}.nav button:hover{background:var(--sunken);color:var(--text)}.nav button.on{background:var(--primary);color:#fff;font-weight:600}.nav button.on:hover{background:var(--primary-pressed);color:#fff}.nav .count{margin-left:auto;background:var(--st-critical);color:#fff;border-radius:var(--r-pill);font-size:11px;font-weight:600;min-width:20px;text-align:center;padding:1px 6px}
 .foot{margin-top:auto;border-top:1px solid var(--border);padding:12px 10px;display:flex;align-items:center;gap:10px}.av{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--secondary);color:#fff;font-weight:600;font-size:12px}
 .main{display:flex;flex-direction:column;overflow:hidden}.topbar{height:64px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 28px;flex:none}.topbar h1{font-size:20px;line-height:28px;font-weight:600}.topbar .sub{font-size:12px;line-height:16px;color:var(--text-2)}.spacer{flex:1}.trip-chip{display:flex;align-items:center;gap:8px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r-sm);height:38px;padding:0 12px;font-size:13px;font-weight:500;color:var(--text)}
 .content{flex:1;overflow-y:auto;padding:28px}.view{display:none;max-width:1240px;margin:0 auto}.view.on{display:block}.grid{display:grid;gap:16px}.cols-2{grid-template-columns:1.25fr 1fr}.cols-3{grid-template-columns:repeat(3,1fr)}.cols-4{grid-template-columns:repeat(4,1fr)}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:18px;box-shadow:var(--shadow-1)}.card.flush{padding:0;overflow:hidden}.section-title{font-size:16px;line-height:24px;font-weight:600;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.muted{color:var(--text-2)}.caption{font-size:12px;line-height:16px;color:var(--text-2)}.strong{font-weight:600}.hr{height:1px;background:var(--border);margin:14px 0}.stack{display:flex;flex-direction:column;gap:16px}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.nowrap{white-space:nowrap}
@@ -40,41 +42,67 @@ table{width:100%;border-collapse:collapse}th{text-align:left;background:var(--su
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(18px);opacity:0;pointer-events:none;background:var(--text);color:#fff;border-radius:var(--r-sm);padding:12px 18px;box-shadow:var(--shadow-2);font-weight:500;transition:all .2s;z-index:100}.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}.toast.err{background:var(--st-critical)}
 .overlay{position:fixed;inset:0;background:rgba(24,24,27,.45);display:none;align-items:center;justify-content:center;padding:24px;z-index:50}.overlay.on{display:flex}.modal{width:min(760px,100%);background:var(--surface);border-radius:16px;box-shadow:var(--shadow-2);overflow:hidden}.mhead,.mfoot{padding:18px 22px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}.mfoot{border-top:1px solid var(--border);border-bottom:0}.mbody{padding:22px;display:grid;gap:14px}.iconbtn{width:36px;height:36px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--text-2)}
 .empty{padding:36px 18px;text-align:center;color:var(--text-2)}
-@media (max-width:980px){.app{grid-template-columns:1fr}.side{display:flex;position:fixed;inset:auto 0 0 0;height:72px;padding:6px 8px;border:0;border-top:1px solid var(--border);z-index:40}.side .brand,.side .foot,.nav .lbl{display:none}.nav{width:100%;flex-direction:row;overflow-x:auto;gap:2px}.nav button{position:relative;min-width:82px;flex:1;flex-direction:column;gap:2px;padding:5px 6px;font-size:10px;white-space:nowrap}.nav button svg{width:19px;height:19px}.nav .count{position:absolute;right:5px;top:2px;margin:0;min-width:17px;padding:0 4px}.main{padding-bottom:72px}.content{padding:16px}.topbar{padding:0 16px}.cols-4,.cols-3,.cols-2,.face-summary{grid-template-columns:1fr 1fr}.toolbar{align-items:stretch;flex-direction:column}.search{min-width:0}.form-grid{grid-template-columns:1fr}.card.flush{overflow-x:auto}table{font-size:13px;min-width:560px}th,td{padding:10px 8px}.trip-chip{display:none}.gallery{grid-template-columns:1fr 1fr}.template-meta{grid-template-columns:1fr 1fr}}
+.nav button{position:relative}.brand .logo{border-radius:50%}
+.app.collapsed .side{padding:16px 8px}.app.collapsed .brand{justify-content:center;padding:8px 0 18px}.app.collapsed .brand .bt,.app.collapsed .foot .ft,.app.collapsed .nav .lbl{display:none}.app.collapsed .nav button{justify-content:center;padding:10px 0}.app.collapsed .nav button>span:not(.count){display:none}.app.collapsed .nav .count{position:absolute;top:3px;right:9px;margin:0;min-width:16px;padding:0 4px}.app.collapsed .foot{justify-content:center;padding:12px 0}
+.topbar .ic-btn{width:40px;height:40px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--text-2);display:flex;align-items:center;justify-content:center;flex:none}.topbar .ic-btn:hover{background:var(--sunken);color:var(--text)}.topbar .ic-btn svg{width:20px;height:20px}.topbar .bell{position:relative}.topbar .bell .dot{position:absolute;top:-6px;right:-6px;background:var(--st-critical);color:#fff;border-radius:var(--r-pill);font-size:10px;line-height:1;font-weight:600;min-width:17px;height:17px;display:flex;align-items:center;justify-content:center;padding:0 4px}.topbar .bell .dot.hidden,.nav .count.hidden{display:none}
+.bell-wrap{position:relative;display:flex}.notif-pop{position:absolute;top:calc(100% + 10px);right:0;width:min(380px,calc(100vw - 24px));max-height:min(70vh,480px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:var(--shadow-2);display:none;flex-direction:column;overflow:hidden;z-index:60}.notif-pop.on{display:flex}.notif-head{padding:14px 16px;border-bottom:1px solid var(--border);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:space-between;flex:none}.notif-list{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:8px}.notif-item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;background:var(--surface)}.notif-item:hover{background:var(--sunken);border-color:var(--border-strong)}.notif-item .meta{flex:1;min-width:0}.notif-item .btn{flex:none}
+#tripMap{height:430px;border-radius:var(--r-md);overflow:hidden;z-index:0;background:var(--sunken)}.leaflet-container{font-family:inherit}.trip-row.sel td{background:var(--primary-subtle)}#tripEventList .event-item{cursor:pointer;border-radius:var(--r-sm);padding:10px 8px}#tripEventList .event-item:hover{background:var(--sunken)}#tripEventList .event-item.sel{background:var(--primary-subtle)}
+.stat{position:relative}.stat-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.stat .l{font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.03em;margin:0}.stat .ic svg{width:20px;height:20px}.stat .v{margin-top:16px}.stat.tint-green{background:var(--primary-subtle);border-color:rgba(81,192,159,.4)}.stat.tint-amber{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.3)}.stat.tint-red{background:rgba(220,38,38,.06);border-color:rgba(220,38,38,.26)}
+@media (max-width:980px){.app,.app.collapsed{grid-template-columns:1fr}#sidebarToggle{display:none}.app.collapsed .nav button{justify-content:center;padding:5px 6px}.app.collapsed .nav button>span:not(.count){display:block}.side{display:flex;position:fixed;inset:auto 0 0 0;height:72px;padding:6px 8px;border:0;border-top:1px solid var(--border);z-index:40}.side .brand,.side .foot,.nav .lbl{display:none}.nav{width:100%;flex-direction:row;overflow-x:auto;gap:2px}.nav button{position:relative;min-width:82px;flex:1;flex-direction:column;gap:2px;padding:5px 6px;font-size:10px;white-space:nowrap}.nav button svg{width:19px;height:19px}.nav .count{position:absolute;right:5px;top:2px;margin:0;min-width:17px;padding:0 4px}.main{padding-bottom:72px}.content{padding:16px}.topbar{padding:0 16px}.cols-4,.cols-3,.cols-2,.face-summary{grid-template-columns:1fr 1fr}.toolbar{align-items:stretch;flex-direction:column}.search{min-width:0}.form-grid{grid-template-columns:1fr}.card.flush{overflow-x:auto}table{font-size:13px;min-width:560px}th,td{padding:10px 8px}.trip-chip{display:none}.gallery{grid-template-columns:1fr 1fr}.template-meta{grid-template-columns:1fr 1fr}}
 @media (max-width:620px){.gallery,.template-meta{grid-template-columns:1fr}.link-panel{align-items:stretch;flex-direction:column}.link-panel .btn{width:100%}}
+.trip-banner{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--sunken);padding:14px 16px;margin-bottom:16px}
+.trip-banner .dot{width:11px;height:11px;border-radius:50%;flex:none;background:var(--text-dis)}
+.trip-banner .tb-main{flex:1;min-width:0}.trip-banner .tb-title{font-weight:600;font-size:15px;line-height:20px}.trip-banner .tb-sub{font-size:12px;color:var(--text-2);margin-top:2px}
+.trip-banner.active{background:var(--primary-subtle);border-color:rgba(81,192,159,.5)}
+.trip-banner.active .dot{background:var(--st-running);animation:tb-pulse 1.6s infinite}
+.trip-banner.done{background:rgba(113,113,122,.09);border-color:var(--border-strong)}
+.trip-banner.done .dot{background:var(--st-stopped)}
+@keyframes tb-pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%{box-shadow:0 0 0 9px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+.trip-banner.flash{animation:tb-flash .9s ease}
+@keyframes tb-flash{0%{transform:scale(1)}25%{transform:scale(1.02);box-shadow:0 0 0 5px rgba(81,192,159,.35)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(81,192,159,0)}}
+.trip-chip .live{width:8px;height:8px;border-radius:50%;background:var(--st-running);animation:tb-pulse 1.6s infinite}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}@keyframes spin{to{transform:rotate(360deg)}}
+.btn:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="logo">BF</div><div><div class="n">BonbonFleet</div><div class="s">Passenger flow CMS</div></div></div>
+    <div class="brand"><div class="logo">BF</div><div class="bt"><div class="n">BonbonFleet</div><div class="s">Passenger flow CMS</div></div></div>
     <nav class="nav">
-      <div class="lbl">CMS</div>
-      <button class="on" data-view="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Tổng quan</button>
-      <button data-view="passengers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Hành khách</button>
-      <button data-view="faces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="11" r="3"/><path d="M7.5 18a5 5 0 0 1 9 0"/></svg>Dữ liệu gương mặt</button>
-      <button data-view="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Nhận diện</button>
-      <button data-view="trips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Chuyến / ngày</button>
-      <button data-view="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>Cảnh báo <span class="count" id="navAlerts">0</span></button>
+      <div class="lbl">Tổng quan</div>
+      <button class="on" data-view="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Tổng quan</span></button>
+      <div class="lbl">Quản lý</div>
+      <button data-view="passengers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Hành khách</span></button>
+      <button data-view="faces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="11" r="3"/><path d="M7.5 18a5 5 0 0 1 9 0"/></svg><span>Dữ liệu gương mặt</span></button>
+      <div class="lbl">Vận hành</div>
+      <button data-view="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Nhận diện</span></button>
+      <button data-view="trips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Chuyến / ngày</span></button>
+      <button data-view="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Cảnh báo</span> <span class="count" id="navAlerts">0</span></button>
     </nav>
-    <div class="foot"><div class="av">TX</div><div><div class="strong" style="font-size:13px">Tài xế Xuân</div><div class="caption">Xe 51F-234.56</div></div></div>
+    <div class="foot"><div class="av">TX</div><div class="ft"><div class="strong" style="font-size:13px">Tài xế Xuân</div><div class="caption">Xe 51F-234.56</div></div></div>
   </aside>
   <main class="main">
     <header class="topbar">
+      <button class="ic-btn" id="sidebarToggle" title="Thu gọn menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <div><h1 id="pageTitle">Tổng quan</h1><div class="sub" id="pageSub">Business Sao Mai - xe 51F-234.56 - thiết bị dashcam-51f</div></div>
       <div class="spacer"></div><div class="trip-chip" id="topTrip">Đang tải...</div>
+      <div class="bell-wrap">
+        <button class="ic-btn bell" id="alertBell" title="Cảnh báo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="dot hidden" id="bellCount">0</span></button>
+        <div class="notif-pop" id="notifPop"><div class="notif-head">Cảnh báo <span class="badge b-crit" id="notifPopCount">0</span></div><div class="notif-list" id="notifPopList"></div></div>
+      </div>
       <button class="btn ghost" id="resetDemo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3"/><path d="M3 3v5h5"/></svg>Reset</button>
     </header>
     <div class="content">
       <section class="view on" id="view-dash">
         <div class="grid cols-4">
-          <div class="stat"><div class="ic" style="background:var(--primary-subtle);color:var(--primary-pressed)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div><div class="v" id="statPassengers">0</div><div class="l">Hành khách</div></div>
-          <div class="stat"><div class="ic" style="background:rgba(22,163,74,.1);color:var(--st-running)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div><div class="v" id="statBoarded">0</div><div class="l">Đã check-in</div></div>
-          <div class="stat"><div class="ic" style="background:rgba(217,119,6,.12);color:var(--st-warning)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></div><div class="v" id="statOnBus">0</div><div class="l">Still on bus</div></div>
-          <div class="stat"><div class="ic" style="background:rgba(220,38,38,.1);color:var(--st-critical)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div><div class="v" id="statAlerts">0</div><div class="l">Inbox alarm</div></div>
+          <div class="stat"><div class="stat-top"><div class="l">Hành khách</div><div class="ic" style="background:var(--primary-subtle);color:var(--primary-pressed)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div></div><div class="v" id="statPassengers">0</div></div>
+          <div class="stat tint-green"><div class="stat-top"><div class="l">Đã check-in</div><div class="ic" style="background:rgba(22,163,74,.1);color:var(--st-running)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div></div><div class="v" id="statBoarded">0</div></div>
+          <div class="stat tint-amber"><div class="stat-top"><div class="l">Still on bus</div><div class="ic" style="background:rgba(217,119,6,.12);color:var(--st-warning)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></div></div><div class="v" id="statOnBus">0</div></div>
+          <div class="stat tint-red"><div class="stat-top"><div class="l">Inbox alarm</div><div class="ic" style="background:rgba(220,38,38,.1);color:var(--st-critical)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div></div><div class="v" id="statAlerts">0</div></div>
         </div>
         <div class="grid cols-2" style="margin-top:16px">
-          <div class="card"><div class="section-title">Chuyến đang thao tác <span id="tripBadge"></span></div><div id="tripSummary" class="stack"></div><div class="hr"></div><div class="actions"><button class="btn primary" data-view="scan">Mở nhận diện</button><button class="btn ghost" data-view="trips">Roster chuyến</button><button class="btn danger" id="endTripBtn">Kết thúc chuyến</button></div></div>
+          <div class="card"><div id="tripStatusBanner" class="trip-banner"><span class="dot"></span><div class="tb-main"><div class="tb-title" id="tbTitle">Đang tải…</div><div class="tb-sub" id="tbSub"></div></div></div><div class="section-title">Chuyến đang thao tác <span id="tripBadge"></span></div><div id="tripSummary" class="stack"></div><div class="hr"></div><div class="actions"><button class="btn primary" data-view="scan">Mở nhận diện</button><button class="btn ghost" data-view="trips">Roster chuyến</button><button class="btn secondary" id="startTripBtn">Bắt đầu chuyến</button><button class="btn danger" id="endTripBtn">Kết thúc chuyến</button></div></div>
           <div class="card"><div class="section-title">Event gần nhất</div><div id="recentEvents" class="timeline"></div></div>
         </div>
       </section>
@@ -105,6 +133,8 @@ table{width:100%;border-collapse:collapse}th{text-align:left;background:var(--su
             <div class="cam" id="frCamWrap"><img id="frVideo" alt=""><div class="hint" id="frHint">Chọn mode, bấm Mở camera, rồi đưa hành khách đã enroll vào khung hình.</div><div class="rec" id="frRec">LOCAL</div><div class="fps" id="frFps"></div></div>
             <div class="actions" style="margin-top:14px"><div class="seg"><button id="modeCheckin" class="on">Check-in</button><button id="modeCheckout">Check-out</button></div><button class="btn primary" id="frToggle">Mở camera</button><button class="btn ghost" id="frStart">Reload template</button></div>
             <div class="result" id="frResult" style="margin-top:12px">Chưa có kết quả nhận diện.</div>
+            <div class="section-title" style="margin-top:16px">Lịch sử check-in / check-out <span class="actions"><span class="badge b-link" id="frLogCount">0</span><button class="btn ghost" id="frLogClear">Xóa danh sách</button></span></div>
+            <div id="frLog" class="list" style="max-height:260px;overflow:auto"></div>
           </div>
           <div class="stack">
             <div class="card">
@@ -119,8 +149,26 @@ table{width:100%;border-collapse:collapse}th{text-align:left;background:var(--su
       </section>
 
       <section class="view" id="view-trips">
-        <div class="grid cols-2"><div class="card flush"><table><thead><tr><th>Chuyến</th><th>Xe</th><th>Giờ</th><th>Trạng thái</th></tr></thead><tbody id="tripRows"></tbody></table></div><div class="card"><div class="section-title">Roster theo chuyến <span class="badge b-link" id="rosterTripName">trip_morning</span></div><div id="tripRoster" class="list"></div></div></div>
-        <div class="card flush" style="margin-top:16px"><div style="padding:18px 18px 0" class="section-title">Day board</div><table><thead><tr><th>Ngày</th><th>Chuyến</th><th>Xe</th><th>Hành khách</th><th>Check-in</th><th>Check-out</th><th>Status</th></tr></thead><tbody id="dayRows"></tbody></table></div>
+        <div class="toolbar">
+          <div class="field" style="max-width:220px"><label>Chọn ngày (ngày / tháng / năm)</label><input class="input" id="dayPicker" type="date"></div>
+          <div class="caption" id="tripDayHint"></div>
+        </div>
+        <div class="card flush">
+          <div style="padding:14px 18px 0" class="section-title">Thông tin chuyến</div>
+          <table><thead><tr><th>Chuyến</th><th>Xe</th><th>Thời gian bắt đầu</th><th>Thời gian kết thúc</th><th>Thời gian lái xe</th><th>Trạng thái</th></tr></thead><tbody id="tripRows"></tbody></table>
+        </div>
+        <div class="grid cols-2" style="margin-top:16px">
+          <div class="card">
+            <div class="section-title">Bản đồ hành trình <span class="badge b-link" id="mapTripName">—</span></div>
+            <div id="tripMap"></div>
+            <div class="caption" id="mapHint" style="margin-top:10px">Chọn một chuyến ở bảng trên để xem hành trình.</div>
+          </div>
+          <div class="card">
+            <div class="section-title">Event check-in / check-out <span class="badge b-link" id="eventTripName">—</span></div>
+            <div id="tripEventList" class="list" style="max-height:430px;overflow:auto"></div>
+          </div>
+        </div>
+        <div class="card flush" style="margin-top:16px"><div style="padding:14px 18px 0" class="section-title">Day board <span class="caption" id="dayBoardDate"></span></div><table><thead><tr><th>Ngày</th><th>Chuyến</th><th>Xe</th><th>Hành khách</th><th>Check-in</th><th>Check-out</th><th>Status</th></tr></thead><tbody id="dayRows"></tbody></table></div>
       </section>
 
       <section class="view" id="view-alerts"><div class="grid cols-2"><div class="card"><div class="section-title">Inbox notification</div><div id="notificationList" class="list"></div></div><div class="card"><div class="section-title">Missing checkout alarms</div><div id="alarmList" class="list"></div></div></div></section>
@@ -129,6 +177,8 @@ table{width:100%;border-collapse:collapse}th{text-align:left;background:var(--su
 </div>
 
 <div class="overlay" id="passengerModal"><div class="modal"><div class="mhead"><h3 id="passengerModalTitle">Thêm hành khách</h3><button class="iconbtn" id="closePassengerModal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="mbody"><div class="form-grid"><div class="field"><label>Họ và tên *</label><input class="input" id="fName" placeholder="Nguyễn Văn A"></div><div class="field"><label>Số điện thoại</label><input class="input" id="fPhone" placeholder="0901234567"></div></div><div class="form-grid"><div class="field"><label>Liên hệ</label><input class="input" id="fContact" placeholder="Phụ huynh"></div><div class="field"><label>Số liên hệ</label><input class="input" id="fContactPhone" placeholder="0901234567"></div></div><div class="field"><label>Ghi chú</label><input class="input" id="fNotes" placeholder="Điểm đón, lớp, yêu cầu riêng"></div></div><div class="mfoot"><span class="caption" id="passengerModalHint">Vehicle assignment: 51F-234.56</span><div class="actions"><button class="btn ghost" id="cancelPassengerModal">Đóng</button><button class="btn primary" id="savePassenger">Lưu</button></div></div></div></div>
+
+<div class="overlay" id="passengerDetailModal"><div class="modal wide"><div class="mhead"><div><h3 id="passengerDetailTitle">Chi tiết hành khách</h3><div class="caption" id="passengerDetailSubtitle"></div></div><button class="iconbtn" id="closePassengerDetail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="mbody modal-scroll" id="passengerDetailBody"></div><div class="mfoot"><span class="caption">Bundle: profile, contacts, passenger_events, passenger_alarms, trip và face media.</span><button class="btn ghost" id="donePassengerDetail">Đóng</button></div></div></div>
 
 <div class="overlay" id="faceModal"><div class="modal"><div class="mhead"><h3>Thêm gương mặt bằng Face Validation</h3><button class="iconbtn" id="closeFaceModal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="mbody"><div class="field"><label>Hành khách</label><input class="input" id="facePassengerLabel" disabled></div><div class="drop" id="faceDrop"><div class="strong">Chọn ảnh chân dung rõ mặt</div><div class="caption">.jpg .png .webp - mỗi ảnh 1 người - tối đa 15 ảnh</div></div><input type="file" id="faceFiles" accept="image/*" multiple hidden><div class="thumbs" id="faceThumbs"></div><div class="result" id="faceResult">Chưa chọn ảnh.</div></div><div class="mfoot"><span class="caption">Template lưu theo passengerId để Face Recognition match lại đúng hành khách.</span><div class="actions"><button class="btn ghost" id="cancelFaceModal">Đóng</button><button class="btn primary" id="saveFace">Lưu & kiểm tra</button></div></div></div></div>
 
@@ -143,9 +193,26 @@ const icons = {
   in:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="13" height="13"><path d="M20 6 9 17l-5-5"/></svg>',
   warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="13" height="13"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
-let state = {demo:null, passengers:[], trips:[], dayRows:[], notifications:[], selectedTripId:'trip_morning', tripRoster:[], query:'', editId:null, faceId:null, faceFiles:[], faceRegistry:{templates:[],total:0,vectorCount:0,linkedCount:0,orphanCount:0}, faceQuery:'', faceFilter:'all'};
+function todayKey(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+let state = {demo:null, passengers:[], trips:[], dayRows:[], notifications:[], selectedTripId:'trip_morning', selectedDay:todayKey(), tripRoster:[], tripEvents:[], query:'', editId:null, faceId:null, faceFiles:[], faceRegistry:{templates:[],total:0,vectorCount:0,linkedCount:0,orphanCount:0}, faceQuery:'', faceFilter:'all'};
 let frRunning=false,frBusy=false,frTimer=null,frMode='checkin',frPollFailures=0,frStreamFailures=0;
 const frSeenEventIds=new Set();
+// Recognition log: accumulates every check-in/out so an earlier person stays
+// visible when the next one is recognised. Keyed by eventId to stay unique
+// across camera restarts, newest first.
+const frLogEntries=[];
+function frLogAdd(e){
+  if(frLogEntries.some(x=>x.eventId===e.eventId))return;
+  frLogEntries.unshift(e);
+  while(frLogEntries.length>50)frLogEntries.pop();
+}
+function renderFrLog(){
+  $('frLogCount').textContent=frLogEntries.length;
+  $('frLog').innerHTML=frLogEntries.map(e=>{
+    const isIn=String(e.status||'').toLowerCase().includes('in');
+    return `<div class="row-item"><div class="person"><div class="avatar">${initials(e.name)}</div><div><div class="n">${esc(e.name)}</div><div class="s">${clock(e.occurredAt)} · score ${Number(e.score||0).toFixed(2)}</div></div></div><span class="badge ${isIn?'b-run':'b-stop'}">${esc(e.status)}</span></div>`;
+  }).join('')||'<div class="empty">Chưa có check-in/check-out nào.</div>';
+}
 const titles = {
   dash:['Tổng quan','Business Sao Mai - xe 51F-234.56 - thiết bị dashcam-51f'],
   passengers:['Hành khách','Chỉnh sửa hồ sơ, liên hệ, xe active và gương mặt'],
@@ -159,6 +226,7 @@ function initials(name){const p=String(name||'?').trim().split(/\s+/);return ((p
 function clock(iso){return iso ? new Date(iso).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}) : '—';}
 function day(iso){return iso ? new Date(iso).toLocaleDateString('vi-VN') : '—';}
 function dateTime(iso){return iso ? new Date(iso).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : '—';}
+function durationText(startISO,endISO){if(!startISO||!endISO)return '—';const ms=new Date(endISO)-new Date(startISO);if(!(ms>0))return '—';const mins=Math.round(ms/60000),h=Math.floor(mins/60),m=mins%60;return h?`${h}h ${String(m).padStart(2,'0')}m`:`${m}m`;}
 function toast(msg, err=false){const t=$('toast');t.textContent=msg;t.classList.toggle('err',err);t.classList.add('on');clearTimeout(window._toast);window._toast=setTimeout(()=>t.classList.remove('on'),2600);}
 async function api(path, opts){const res=await fetch(API+path, opts);const body=await res.json().catch(()=>({}));if(!res.ok) throw new Error(body.detail?.message || 'Request failed');return body;}
 const facePlaceholder='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="9" r="3"/><path d="M6 20a6 6 0 0 1 12 0"/><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3"/></svg>';
@@ -170,7 +238,8 @@ async function loadAll(){
   state.trips = (await api('/api/v1/trips?business_id=biz_sao_mai')).trips || [];
   state.passengers = (await api('/api/v1/passengers?business_id=biz_sao_mai')).passengers || [];
   state.faceRegistry = await api('/api/v1/face-templates');
-  state.dayRows = (await api('/api/v1/passenger-flow/day-board')).rows || [];
+  const dayBoard = await api('/api/v1/passenger-flow/day-board?day='+encodeURIComponent(state.selectedDay));
+  state.dayRows = dayBoard.rows || [];
   state.notifications = (await api('/api/v1/notifications?type=passenger_missing_checkout')).notifications || [];
   await loadTripRoster(state.selectedTripId);
   render();
@@ -178,27 +247,72 @@ async function loadAll(){
 async function loadTripRoster(tripId){
   state.selectedTripId = tripId;
   const list = (await api('/api/v1/passengers?business_id=biz_sao_mai&trip_id='+encodeURIComponent(tripId))).passengers || [];
-  const rows = [];
+  const rows = []; const allEvents = [];
   for(const passenger of list){
     const ev = (await api('/api/v1/passengers/'+encodeURIComponent(passenger.passengerId)+'/events')).events.filter(e=>e.tripId===tripId);
+    ev.forEach(e=>allEvents.push({...e, passengerName:passenger.fullName}));
     const latest = ev[ev.length-1];
     const inEvent = [...ev].reverse().find(e=>e.eventType==='check_in');
     const outEvent = latest?.eventType==='check_out' ? latest : null;
     rows.push({passenger, checkInAt:inEvent?.occurredAt||'', checkOutAt:outEvent?.occurredAt||'', open:latest?.eventType==='check_in'});
   }
+  allEvents.sort((a,b)=>String(a.occurredAt).localeCompare(String(b.occurredAt)));
   state.tripRoster = rows;
+  state.tripEvents = allEvents;
 }
 function render(){
   const activeTrip = state.trips.find(t=>t.status==='active') || state.trips.find(t=>t.tripId===state.selectedTripId) || state.trips[0];
-  $('topTrip').textContent = activeTrip ? `${activeTrip.name} · ${activeTrip.vehicle.plateNumber}` : 'Không có chuyến';
+  $('topTrip').innerHTML = activeTrip ? `${activeTrip.status==='active'?'<span class="live"></span>':''}${esc(activeTrip.name)} · ${esc(activeTrip.vehicle.plateNumber)}` : 'Không có chuyến';
+  if($('dayPicker'))$('dayPicker').value=state.selectedDay;
   $('statPassengers').textContent = state.passengers.length;
   $('statBoarded').textContent = state.dayRows.filter(r=>r.trip.tripId===state.selectedTripId && r.checkInAt).length;
   $('statOnBus').textContent = state.dayRows.filter(r=>r.status==='Still on bus').length;
-  $('statAlerts').textContent = state.notifications.length;
-  $('navAlerts').textContent = state.notifications.length;
-  renderDashboard(activeTrip); renderPassengers(); renderFaceRegistry(); renderScan(); renderTrips(); renderAlerts();
+  const alertCount = state.notifications.length;
+  $('statAlerts').textContent = alertCount;
+  $('navAlerts').textContent = alertCount; $('navAlerts').classList.toggle('hidden', !alertCount);
+  $('bellCount').textContent = alertCount; $('bellCount').classList.toggle('hidden', !alertCount);
+  renderDashboard(activeTrip); renderPassengers(); renderFaceRegistry(); renderScan(); renderTrips(); renderAlerts(); renderNotifPop();
+}
+function renderNotifPop(){
+  const items=state.notifications||[];
+  $('notifPopCount').textContent=items.length;
+  $('notifPopList').innerHTML=items.map(n=>`<div class="notif-item" data-pid="${esc(n.data?.passenger_id||'')}" data-tid="${esc(n.data?.trip_id||'')}"><div class="meta"><div class="strong">${esc(n.title)}</div><div class="caption">${esc(n.body)}</div></div><button class="btn ghost">Chi tiết</button></div>`).join('')||'<div class="empty">Chưa có cảnh báo</div>';
+  document.querySelectorAll('#notifPopList .notif-item').forEach(el=>el.addEventListener('click',()=>openNotif(el.dataset.pid,el.dataset.tid)));
+}
+function openNotif(passengerId,tripId){closeNotifPop();if(!passengerId)return;openPassengerDetail(passengerId,tripId||null).catch(e=>toast(e.message,true));}
+function toggleNotifPop(){$('notifPop').classList.toggle('on');}
+function closeNotifPop(){$('notifPop').classList.remove('on');}
+function renderTripBanner(trip){
+  const b=$('tripStatusBanner'); if(!b) return;
+  // Only toggle the state class when it actually changes, so the CSS background
+  // transition runs once and settles instead of restarting on every re-render.
+  const want = trip ? (trip.status==='active'?'active':trip.status==='completed'?'done':'') : '';
+  if(!want || !b.classList.contains(want)){ b.classList.remove('active','done'); if(want) b.classList.add(want); }
+  if(trip && trip.status==='active'){
+    $('tbTitle').textContent='Chuyến đang chạy';
+    $('tbSub').textContent=`${esc(trip.name)} · bắt đầu ${clock(trip.startedAt)} · ${esc(trip.vehicle.plateNumber)}`;
+  }else if(trip && trip.status==='completed'){
+    $('tbTitle').textContent='Đã kết thúc chuyến';
+    $('tbSub').textContent=`${esc(trip.name)} · ${clock(trip.startedAt)}–${clock(trip.endedAt)}`;
+  }else if(trip){
+    $('tbTitle').textContent='Chuyến đã lên lịch';
+    $('tbSub').textContent=`${esc(trip.name)} · ${esc(trip.vehicle.plateNumber)}`;
+  }else{
+    $('tbTitle').textContent='Chưa có chuyến đang chạy';
+    $('tbSub').textContent='Bấm “Bắt đầu chuyến” để khởi tạo chuyến mới.';
+  }
+}
+function flashTripBanner(){
+  const b=$('tripStatusBanner'); if(!b) return;
+  b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+}
+async function runBtn(btn,label,fn){
+  const orig=btn.innerHTML; btn.disabled=true; btn.innerHTML=`<span class="spin"></span> ${label}`;
+  try{ await fn(); }catch(e){ toast(e.message||'Có lỗi',true); }
+  finally{ btn.innerHTML=orig; btn.disabled=false; }
 }
 function renderDashboard(trip){
+  renderTripBanner(trip);
   $('tripBadge').innerHTML = trip ? badgeStatus(trip.status) : '';
   $('tripSummary').innerHTML = trip ? `<div class="row-item"><div class="meta"><div class="strong">${esc(trip.name)}</div><div class="caption">${day(trip.startedAt)} · ${clock(trip.startedAt)} - ${clock(trip.endedAt)}</div></div><div class="right"><div class="strong">${esc(trip.vehicle.plateNumber)}</div><div class="caption">${esc(trip.driverName)}</div></div></div><div class="row-item"><div class="meta"><div class="caption">API composition</div><div>GET /trips/${esc(trip.tripId)} + GET /passengers?trip_id=${esc(trip.tripId)}</div></div></div>` : '<div class="empty">Không có chuyến</div>';
   const events = [];
@@ -213,7 +327,7 @@ function renderPassengers(){
     const current = state.dayRows.find(r=>r.passenger.passengerId===p.passengerId && r.trip.tripId===state.selectedTripId);
     const template = faceTemplateFor(p.passengerId);
     const face = template ? `<button class="btn ghost" onclick="openTemplateDetail('${p.passengerId}')">${template.sampleCount?template.sampleCount+' ảnh · ':''}${template.vectorCount} vector</button>` : '<span class="badge b-warn">Chưa có</span>';
-    return `<tr><td><div class="person">${template?faceAvatar(template,true):`<div class="avatar">${initials(p.fullName)}</div>`}<div><div class="n">${esc(p.fullName)}</div><div class="s">${esc(p.phone||'Chưa có SĐT')}</div></div></div></td><td>${esc(p.externalCode)}</td><td>${esc(p.vehicle?.plateNumber||'—')}</td><td>${p.contacts.length?esc(p.contacts[0].fullName):'—'}</td><td>${face}</td><td>${current?badgeStatus(current.status):'<span class="badge b-stop">Chưa lên</span>'}</td><td class="nowrap"><button class="btn ghost" onclick="openEditPassenger('${p.passengerId}')">Sửa</button> <button class="btn ghost" onclick="openFaceModal('${p.passengerId}')">Gương mặt</button> <button class="btn ghost" onclick="scanPassenger('${p.passengerId}','check-in')">In</button> <button class="btn ghost" onclick="scanPassenger('${p.passengerId}','check-out')">Out</button></td></tr>`;
+    return `<tr><td><div class="person">${template?faceAvatar(template,true):`<div class="avatar">${initials(p.fullName)}</div>`}<div><div class="n">${esc(p.fullName)}</div><div class="s">${esc(p.phone||'Chưa có SĐT')}</div></div></div></td><td>${esc(p.externalCode)}</td><td>${esc(p.vehicle?.plateNumber||'—')}</td><td>${p.contacts.length?esc(p.contacts[0].fullName):'—'}</td><td>${face}</td><td>${current?badgeStatus(current.status):'<span class="badge b-stop">Chưa lên</span>'}</td><td class="nowrap"><button class="btn ghost" onclick="openPassengerDetail('${p.passengerId}')">Chi tiết</button> <button class="btn ghost" onclick="openEditPassenger('${p.passengerId}')">Sửa</button> <button class="btn ghost" onclick="openFaceModal('${p.passengerId}')">Gương mặt</button> <button class="btn ghost" onclick="scanPassenger('${p.passengerId}','check-in')">In</button> <button class="btn ghost" onclick="scanPassenger('${p.passengerId}','check-out')">Out</button></td></tr>`;
   }).join('') || '<tr><td colspan="7" class="empty">Không có hành khách</td></tr>';
 }
 function renderFaceRegistry(){
@@ -243,11 +357,54 @@ function renderScan(){
   $('onBusList').innerHTML = onBus.map(r=>`<div class="row-item"><div class="person"><div class="avatar">${initials(r.passenger.fullName)}</div><div><div class="n">${esc(r.passenger.fullName)}</div><div class="s">${clock(r.checkInAt)} · ${esc(r.vehicle.plateNumber)}</div></div></div><span class="badge b-warn">open</span></div>`).join('') || '<div class="empty">Không có hành khách đang mở check-in</div>';
 }
 function renderTrips(){
-  $('tripRows').innerHTML = state.trips.map(t=>`<tr onclick="selectTrip('${t.tripId}')" style="cursor:pointer"><td><div class="strong">${esc(t.name)}</div><div class="caption">${esc(t.tripId)}</div></td><td>${esc(t.vehicle.plateNumber)}</td><td>${clock(t.startedAt)} - ${clock(t.endedAt)}</td><td>${badgeStatus(t.status)}</td></tr>`).join('');
+  const dayTrips = state.trips.filter(t=>(t.startedAt||'').slice(0,10)===state.selectedDay);
+  $('tripDayHint').textContent = `${dayTrips.length} chuyến trong ngày ${day(state.selectedDay+'T00:00:00')}`;
+  $('tripRows').innerHTML = dayTrips.map(t=>`<tr class="trip-row${t.tripId===state.selectedTripId?' sel':''}" onclick="selectTrip('${t.tripId}')" style="cursor:pointer"><td><div class="strong">${esc(t.name)}</div><div class="caption">${esc(t.tripId)}</div></td><td>${esc(t.vehicle.plateNumber)}</td><td>${clock(t.startedAt)}</td><td>${t.endedAt?clock(t.endedAt):'—'}</td><td>${durationText(t.startedAt,t.endedAt)}</td><td>${badgeStatus(t.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Không có chuyến trong ngày này</td></tr>';
   const trip = state.trips.find(t=>t.tripId===state.selectedTripId);
-  $('rosterTripName').textContent = trip ? trip.name : state.selectedTripId;
-  $('tripRoster').innerHTML = state.tripRoster.map(r=>`<div class="row-item"><div class="person"><div class="avatar">${initials(r.passenger.fullName)}</div><div><div class="n">${esc(r.passenger.fullName)}</div><div class="s">${esc(r.passenger.externalCode)}</div></div></div><div class="right"><div>${clock(r.checkInAt)} - ${clock(r.checkOutAt)}</div>${r.open?'<span class="badge b-warn">open check-in</span>':'<span class="badge b-brand">OK</span>'}</div></div>`).join('') || '<div class="empty">Chuyến chưa có passenger_events</div>';
-  $('dayRows').innerHTML = state.dayRows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.trip.name)}</td><td>${esc(r.vehicle.plateNumber)}</td><td>${esc(r.passenger.fullName)}</td><td>${clock(r.checkInAt)}</td><td>${clock(r.checkOutAt)}</td><td>${badgeStatus(r.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Không có dữ liệu ngày</td></tr>';
+  $('mapTripName').textContent = trip ? trip.name : '—';
+  $('eventTripName').textContent = trip ? trip.name : '—';
+  $('dayBoardDate').textContent = day(state.selectedDay+'T00:00:00');
+  $('tripEventList').innerHTML = (state.tripEvents||[]).map(e=>{
+    const hasLoc = typeof e.lat==='number' && typeof e.lng==='number';
+    const isIn = e.eventType==='check_in';
+    return `<div class="row-item event-item" data-eid="${esc(e.eventId)}"><div class="person"><span class="badge ${isIn?'b-run':'b-stop'}">${isIn?'đón':'trả'}</span><div><div class="n">${esc(e.passengerName)}</div><div class="s">${clock(e.occurredAt)}${hasLoc?` · ${e.lat.toFixed(4)}, ${e.lng.toFixed(4)}`:' · chưa có vị trí'}</div></div></div><button class="btn ghost" ${hasLoc?'':'disabled'}>Vị trí</button></div>`;
+  }).join('') || '<div class="empty">Chuyến chưa có event check-in/out</div>';
+  document.querySelectorAll('#tripEventList .event-item').forEach(el=>el.addEventListener('click',()=>focusTripEvent(el.dataset.eid)));
+  $('dayRows').innerHTML = state.dayRows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.trip.name)}</td><td>${esc(r.vehicle.plateNumber)}</td><td><button class="btn ghost" onclick="openPassengerDetail('${r.passenger.passengerId}','${r.trip.tripId}')">${esc(r.passenger.fullName)}</button></td><td>${clock(r.checkInAt)}</td><td>${clock(r.checkOutAt)}</td><td>${badgeStatus(r.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Không có dữ liệu ngày</td></tr>';
+  if($('view-trips').classList.contains('on')) renderTripMap();
+}
+let tripMap=null, tripMapLayer=null, tripMarkers={};
+function ensureTripMap(){
+  if(tripMap) return tripMap;
+  if(typeof L==='undefined') return null;
+  tripMap = L.map('tripMap',{zoomControl:true}).setView([10.7769,106.7009],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(tripMap);
+  tripMapLayer = L.layerGroup().addTo(tripMap);
+  return tripMap;
+}
+function renderTripMap(){
+  const el=$('tripMap');
+  if(typeof L==='undefined'){el.innerHTML='<div class="empty">Không tải được thư viện bản đồ Leaflet (cần internet).</div>';return;}
+  const map=ensureTripMap(); if(!map) return;
+  tripMapLayer.clearLayers(); tripMarkers={};
+  const pts=(state.tripEvents||[]).filter(e=>typeof e.lat==='number' && typeof e.lng==='number');
+  const latlngs=[];
+  pts.forEach(e=>{
+    const isIn=e.eventType==='check_in', color=isIn?'#16A34A':'#DC2626';
+    const m=L.circleMarker([e.lat,e.lng],{radius:9,weight:2,color:'#fff',fillColor:color,fillOpacity:.95}).addTo(tripMapLayer);
+    m.bindPopup(`<b>${esc(e.passengerName)}</b><br>${isIn?'Đón (check-in)':'Trả (check-out)'} · ${clock(e.occurredAt)}<br>${e.lat.toFixed(5)}, ${e.lng.toFixed(5)}`);
+    tripMarkers[e.eventId]=m; latlngs.push([e.lat,e.lng]);
+  });
+  if(latlngs.length>1) L.polyline(latlngs,{color:'#2B45F9',weight:3,opacity:.7,dashArray:'6 8'}).addTo(tripMapLayer);
+  map.invalidateSize();
+  if(latlngs.length) map.fitBounds(latlngs,{padding:[36,36],maxZoom:16});
+  $('mapHint').textContent = latlngs.length ? `${latlngs.length} điểm đón/trả · xanh = đón, đỏ = trả. Bấm event bên phải để xem vị trí.` : 'Chưa có tọa độ event cho chuyến này.';
+}
+function focusTripEvent(eventId){
+  const m=tripMarkers[eventId];
+  if(!m){toast('Event này chưa có tọa độ',true);return;}
+  tripMap.setView(m.getLatLng(),16); m.openPopup();
+  document.querySelectorAll('#tripEventList .event-item').forEach(el=>el.classList.toggle('sel',el.dataset.eid===eventId));
 }
 function renderAlerts(){
   $('notificationList').innerHTML = state.notifications.map(n=>`<div class="row-item"><div class="meta"><div class="strong">${esc(n.title)}</div><div class="caption">${esc(n.body)}</div><div class="caption">${esc(n.data.trip_id)} · ${esc(n.data.passenger_id)}</div></div><span class="badge b-crit">inbox</span></div>`).join('') || '<div class="empty">Chưa có inbox alarm</div>';
@@ -261,7 +418,33 @@ async function scanPassenger(passengerId, route){
   toast(event?`${result.passenger.fullName}: ${event.eventType}`:`${result.passenger.fullName}: đã check-out`); await loadAll();
 }
 async function selectTrip(tripId){await loadTripRoster(tripId);render();toast('Đã chọn '+tripId);}
-function go(view){if(view!=='scan'&&frRunning)frStop();document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('view-'+view).classList.add('on');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));$('pageTitle').textContent=titles[view][0];$('pageSub').textContent=titles[view][1];document.querySelector('.content').scrollTop=0;}
+async function changeDay(dayValue){state.selectedDay=dayValue||todayKey();await loadAll();toast('Đã tải day board '+state.selectedDay);}
+async function startTrip(){
+  const result=await api('/api/v1/trips/check-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business_id:'biz_sao_mai',vehicle_id:'veh_51f',driver_name:'Tai xe Xuan',name:'Chuyen '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})})});
+  state.selectedTripId=result.trip.tripId;
+  state.selectedDay=result.trip.startedAt.slice(0,10);
+  await loadAll();
+  flashTripBanner();
+  toast(result.alreadyActive?'Chuyến đang active':'Đã bắt đầu chuyến');
+}
+function closePassengerDetail(){$('passengerDetailModal').classList.remove('on');}
+async function openPassengerDetail(passengerId, tripId=null){
+  const passenger=await api('/api/v1/passengers/'+encodeURIComponent(passengerId));
+  const events=(await api('/api/v1/passengers/'+encodeURIComponent(passengerId)+'/events')).events||[];
+  const alarms=(await api('/api/v1/passengers/'+encodeURIComponent(passengerId)+'/alarms')).alarms||[];
+  const trip=tripId?state.trips.find(t=>t.tripId===tripId):null;
+  const tripEvents=tripId?events.filter(e=>e.tripId===tripId):events;
+  const visibleAlarms=tripId?alarms.filter(a=>a.tripId===tripId):alarms;
+  const contacts=(passenger.contacts||[]).map(c=>`<div class="row-item"><div class="meta"><div class="strong">${esc(c.fullName)}</div><div class="caption">${esc(c.relationship)} · ${esc(c.phone)}</div></div><div class="right"><div class="caption">notify=${!!c.enableNotification}</div><div class="caption">messaging=${!!c.enableMessaging}</div></div></div>`).join('');
+  const timeline=tripEvents.map(e=>`<div class="event"><span class="badge ${e.eventType==='check_in'?'b-run':'b-stop'}">${esc(e.eventType)}</span><div><div class="strong">${dateTime(e.occurredAt)}</div><div class="caption">${esc(e.vehicle?.plateNumber||'—')} · ${esc(e.device?.deviceName||e.deviceId||'—')} · trip=${esc(e.tripId||'null')}</div></div><span class="caption">${e.lat??'—'}, ${e.lng??'—'}</span></div>`).join('');
+  const alarmRows=visibleAlarms.map(a=>`<div class="row-item"><div class="meta"><div class="strong">${esc(a.alarmType)}</div><div class="caption">${esc(a.message)}</div></div><span class="badge b-crit">alarm</span></div>`).join('');
+  const media=(passenger.media||[]).map(m=>m.cropUrl?`<div class="face-sample"><div class="sample-images"><img src="${esc(m.cropUrl)}" alt="Face crop"><img src="${esc(m.alignedUrl)}" alt="Aligned face"></div><div class="sample-meta"><div class="strong">${esc(m.angle||'front')}</div><div class="caption">Quality ${Number(m.qualityScore||0).toFixed(3)} · ${dateTime(m.capturedAt)}</div></div></div>`:`<div class="row-item"><div class="meta"><div class="strong">${esc(m.type)}</div><div class="caption">${esc(m.vectorCount||0)} vector · ${esc(m.modelName||'')}</div></div></div>`).join('');
+  $('passengerDetailTitle').textContent=passenger.fullName;
+  $('passengerDetailSubtitle').textContent=`${passenger.externalCode} · ${passenger.passengerId}${trip?` · ${trip.name}`:''}`;
+  $('passengerDetailBody').innerHTML=`<div class="template-meta"><div><span class="caption">Passenger</span><div class="strong">${esc(passenger.fullName)}</div></div><div><span class="caption">Phone</span><div class="strong">${esc(passenger.phone||'—')}</div></div><div><span class="caption">Vehicle</span><div class="strong">${esc(passenger.vehicle?.plateNumber||'—')}</div></div><div><span class="caption">Status</span><div class="strong">${esc(passenger.status)}</div></div></div><div><div class="section-title">Contacts</div>${contacts||'<div class="empty">Chưa có liên hệ</div>'}</div><div><div class="section-title">Timeline theo chuyến</div>${timeline||'<div class="empty">Chưa có passenger_events cho chuyến này</div>'}</div><div><div class="section-title">Alarms</div>${alarmRows||'<div class="empty">Chưa có passenger_alarms</div>'}</div><div><div class="section-title">Face media <span class="badge b-link">${(passenger.media||[]).length}</span></div>${media?`<div class="gallery">${media}</div>`:'<div class="empty">Chưa có face media</div>'}</div>`;
+  $('passengerDetailModal').classList.add('on');
+}
+function go(view){if(view!=='scan'&&frRunning)frStop();document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('view-'+view).classList.add('on');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));$('pageTitle').textContent=titles[view][0];$('pageSub').textContent=titles[view][1];document.querySelector('.content').scrollTop=0;if(view==='trips')setTimeout(renderTripMap,60);}
 
 function openPassengerModal(passenger){
   state.editId = passenger?.passengerId || null;
@@ -344,7 +527,8 @@ async function frLoop(){
     if(!data.running){frApplyStoppedUi();return;}
     $('frFps').textContent=Number(data.fps||0).toFixed(1)+' fps · service local';
     const freshEvents=(data.events||[]).filter(e=>e.eventId&&!frSeenEventIds.has(e.eventId));
-    for(const e of freshEvents){frSeenEventIds.add(e.eventId);$('frResult').className='result ok';$('frResult').innerHTML=`<div class="strong">${esc(e.name)} · ${esc(e.status)}</div><div class="caption">${clock(e.occurredAt)} · score ${Number(e.score||0).toFixed(2)}</div>`;toast(`${e.name}: ${e.status}`);}
+    for(const e of freshEvents){frSeenEventIds.add(e.eventId);frLogAdd(e);$('frResult').className='result ok';$('frResult').innerHTML=`<div class="strong">${esc(e.name)} · ${esc(e.status)}</div><div class="caption">${clock(e.occurredAt)} · score ${Number(e.score||0).toFixed(2)}</div>`;toast(`${e.name}: ${e.status}`);}
+    if(freshEvents.length)renderFrLog();
     while(frSeenEventIds.size>100)frSeenEventIds.delete(frSeenEventIds.values().next().value);
     if(freshEvents.length)await loadAll();
     else if((data.faces||[]).length){const f=data.faces[0];$('frResult').className='result';$('frResult').innerHTML=`<div class="strong">${esc(f.name||'Đang xác thực')}</div><div class="caption">${esc(f.status)} · score ${Number(f.score||0).toFixed(2)}</div>`;}
@@ -354,6 +538,10 @@ async function frLoop(){
 async function frReload(){if(frRunning){await frStop();if(frRunning)return;await frStart();if(frRunning)toast('Đã reload template và khởi động lại camera');return;}const r=await api('/api/v1/passenger-flow/recognize/start',{method:'POST'});$('templateCount').textContent=r.templateCount+' template';toast('Đã reload '+r.templateCount+' template');}
 
 document.querySelectorAll('[data-view]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.view)));
+$('sidebarToggle').addEventListener('click',()=>document.querySelector('.app').classList.toggle('collapsed'));
+$('alertBell').addEventListener('click',e=>{e.stopPropagation();toggleNotifPop();});
+document.addEventListener('click',e=>{if(!e.target.closest('.bell-wrap'))closeNotifPop();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeNotifPop();});
 $('passengerSearch').addEventListener('input',e=>{state.query=e.target.value;renderPassengers();});
 $('faceSearch').addEventListener('input',e=>{state.faceQuery=e.target.value;renderFaceRegistry();});
 $('faceFilter').addEventListener('change',e=>{state.faceFilter=e.target.value;renderFaceRegistry();});
@@ -361,15 +549,28 @@ $('reloadFaces').addEventListener('click',async()=>{state.faceRegistry=await api
 $('scanIn').addEventListener('click',()=>scanPassenger($('scanPassenger').value,'check-in'));
 $('scanOut').addEventListener('click',()=>scanPassenger($('scanPassenger').value,'check-out'));
 $('scanUnknown').addEventListener('click',async()=>{const result=await api('/api/v1/devices/dashcam-51f/passengers/check-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({full_name:'Khách auto '+Math.floor(Math.random()*90+10),phone:'0900000000',lat:10.77,lng:106.7})});$('lastScan').innerHTML=`<div class="strong">${esc(result.passenger.fullName)}</div><div class="caption">autoCreated=${result.autoCreated} · ${esc(result.event.eventType)}</div>`;toast('Đã auto-create '+result.passenger.externalCode);await loadAll();});
-$('endTripBtn').addEventListener('click',async()=>{const trip=state.trips.find(t=>t.status==='active')||state.trips.find(t=>t.tripId===state.selectedTripId);if(!trip){toast('Không có chuyến để kết thúc',true);return;}const result=await api('/api/v1/trips/'+encodeURIComponent(trip.tripId)+'/checkout',{method:'POST'});toast(`Kết thúc chuyến: ${result.alarms.length} alarm`);await loadAll();go('alerts');});
-$('resetDemo').addEventListener('click',async()=>{await api('/api/v1/passenger-flow/reset',{method:'POST'});state.selectedTripId='trip_morning';$('lastScan').textContent='Chưa có scan mới';await loadAll();toast('Đã reset demo');});
+$('startTripBtn').addEventListener('click',()=>runBtn($('startTripBtn'),'Đang bắt đầu…',startTrip));
+$('endTripBtn').addEventListener('click',()=>runBtn($('endTripBtn'),'Đang kết thúc…',async()=>{
+  const trip=state.trips.find(t=>t.status==='active')||state.trips.find(t=>t.tripId===state.selectedTripId);
+  if(!trip){toast('Không có chuyến để kết thúc',true);return;}
+  const result=await api('/api/v1/trips/'+encodeURIComponent(trip.tripId)+'/checkout',{method:'POST'});
+  await loadAll();
+  flashTripBanner();
+  const n=result.alarms.length;
+  toast(n?`Kết thúc chuyến · ${n} alarm — xem tab Cảnh báo`:'Đã kết thúc chuyến',n>0);
+}));
+$('dayPicker').addEventListener('change',e=>changeDay(e.target.value).catch(err=>toast(err.message,true)));
+$('resetDemo').addEventListener('click',async()=>{await api('/api/v1/passenger-flow/reset',{method:'POST'});state.selectedTripId='trip_morning';state.selectedDay=todayKey();$('lastScan').textContent='Chưa có scan mới';await loadAll();toast('Đã reset demo');});
 $('openAddPassenger').addEventListener('click',()=>openPassengerModal(null));$('closePassengerModal').addEventListener('click',closePassengerModal);$('cancelPassengerModal').addEventListener('click',closePassengerModal);$('savePassenger').addEventListener('click',savePassenger);$('passengerModal').addEventListener('click',e=>{if(e.target===$('passengerModal'))closePassengerModal();});
+$('closePassengerDetail').addEventListener('click',closePassengerDetail);$('donePassengerDetail').addEventListener('click',closePassengerDetail);$('passengerDetailModal').addEventListener('click',e=>{if(e.target===$('passengerDetailModal'))closePassengerDetail();});
 $('closeFaceModal').addEventListener('click',closeFaceModal);$('cancelFaceModal').addEventListener('click',closeFaceModal);$('saveFace').addEventListener('click',saveFace);$('faceDrop').addEventListener('click',()=>$('faceFiles').click());$('faceFiles').addEventListener('change',e=>{state.faceFiles=Array.from(e.target.files).slice(0,15);renderFaceThumbs();});['dragover','drop'].forEach(ev=>$('faceDrop').addEventListener(ev,e=>e.preventDefault()));$('faceDrop').addEventListener('drop',e=>{state.faceFiles=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith('image/')).slice(0,15);renderFaceThumbs();});
 $('closeTemplateModal').addEventListener('click',closeTemplateModal);$('doneTemplateModal').addEventListener('click',closeTemplateModal);$('templateModal').addEventListener('click',e=>{if(e.target===$('templateModal'))closeTemplateModal();});
 $('modeCheckin').addEventListener('click',()=>setFrMode('checkin'));$('modeCheckout').addEventListener('click',()=>setFrMode('checkout'));$('frToggle').addEventListener('click',()=>frRunning?frStop():frStart());$('frStart').addEventListener('click',()=>frReload().catch(e=>toast(e.message,true)));
+$('frLogClear').addEventListener('click',()=>{frLogEntries.length=0;renderFrLog();toast('Đã xóa danh sách nhận diện');});
+renderFrLog();
 $('frVideo').addEventListener('error',()=>{if(!frRunning)return;frStreamFailures++;if(frStreamFailures>3){toast('Mất kết nối camera local',true);return;}setTimeout(()=>{if(frRunning)$('frVideo').src='/api/v1/passenger-flow/local-camera/stream?v='+Date.now();},Math.min(1500,300*frStreamFailures));});
 window.addEventListener('pagehide',()=>{if(frRunning||frBusy)navigator.sendBeacon('/api/v1/passenger-flow/local-camera/stop');});
-window.scanPassenger=scanPassenger;window.selectTrip=selectTrip;window.openEditPassenger=openEditPassenger;window.openFaceModal=openFaceModal;window.openTemplateDetail=openTemplateDetail;window.linkTemplate=linkTemplate;
+window.scanPassenger=scanPassenger;window.selectTrip=selectTrip;window.openPassengerDetail=openPassengerDetail;window.openEditPassenger=openEditPassenger;window.openFaceModal=openFaceModal;window.openTemplateDetail=openTemplateDetail;window.linkTemplate=linkTemplate;
 loadAll().catch(e=>toast(e.message,true));
 </script>
 </body>

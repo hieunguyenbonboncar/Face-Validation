@@ -146,11 +146,46 @@ class TestPassengerFlowStore:
 
         assert store.list_passengers()["total"] == 3
 
-    def test_scan_requires_an_active_trip(self, store):
+    def test_scan_without_active_trip_creates_null_trip_event(self, store):
         store.checkout_trip("trip_morning")
 
-        with pytest.raises(ValueError, match="no active trip"):
-            store.device_check_in("dashcam-51f", {"passenger_id": "psg_chi"})
+        result = store.device_check_in("dashcam-51f", {"passenger_id": "psg_chi"})
+
+        assert result["activeTrip"] is None
+        assert result["event"]["eventType"] == "check_in"
+        assert result["event"]["tripId"] is None
+
+    def test_start_trip_creates_one_active_trip_per_vehicle(self, store):
+        store.checkout_trip("trip_morning")
+
+        first = store.start_trip(
+            {"vehicle_id": "veh_51f", "driver_name": "Tai xe Moi", "name": "Chuyen moi"}
+        )
+        second = store.start_trip({"vehicle_id": "veh_51f"})
+
+        assert first["alreadyActive"] is False
+        assert first["trip"]["status"] == "active"
+        assert first["trip"]["driverName"] == "Tai xe Moi"
+        assert second["alreadyActive"] is True
+        assert second["trip"]["tripId"] == first["trip"]["tripId"]
+
+    def test_pre_trip_check_in_can_be_closed_after_trip_starts(self, store):
+        store.checkout_trip("trip_morning")
+        opened = store.device_check_in("dashcam-51f", {"passenger_id": "psg_chi"})
+        store.start_trip({"vehicle_id": "veh_51f"})
+
+        closed = store.device_check_out("dashcam-51f", {"passenger_id": "psg_chi"})
+
+        assert opened["event"]["tripId"] is None
+        assert closed["event"]["eventType"] == "check_out"
+        assert closed["event"]["tripId"] is None
+
+    def test_checkout_planned_trip_does_not_stop_vehicle_with_active_trip(self, store):
+        result = store.checkout_trip("trip_afternoon")
+        vehicle = next(v for v in store.snapshot()["vehicles"] if v["vehicleId"] == "veh_51f")
+
+        assert result["trip"]["status"] == "completed"
+        assert vehicle["status"] == "running"
 
     def test_day_board_uses_latest_event_for_repeated_trip_cycle(self, store):
         store.device_check_in("dashcam-51f", {"passenger_id": "psg_an"})
@@ -170,6 +205,28 @@ class TestPassengerFlowStore:
         board = store.day_board()
 
         assert all(row["date"] == board["day"] for row in board["rows"])
+
+    def test_day_board_filters_by_local_trip_date(self, store):
+        store.trips["trip_late_utc"] = {
+            "tripId": "trip_late_utc",
+            "businessId": "biz_sao_mai",
+            "vehicleId": "veh_51f",
+            "driverName": "Tai xe Dem",
+            "startedAt": "2026-07-27T18:30:00+00:00",
+            "endedAt": "",
+            "status": "completed",
+            "name": "Chuyen sat ngay",
+        }
+        store._seed_event(
+            "psg_an",
+            "check_in",
+            "trip_late_utc",
+            datetime(2026, 7, 27, 18, 45, tzinfo=timezone.utc),
+        )
+
+        board = store.day_board("2026-07-28")
+
+        assert any(row["trip"]["tripId"] == "trip_late_utc" for row in board["rows"])
 
 
 class TestPassengerFlowApi:
@@ -219,6 +276,60 @@ class TestPassengerFlowApi:
         inbox = client.get("/api/v1/notifications?type=passenger_missing_checkout").json()
         assert inbox["total"] == 1
         assert inbox["notifications"][0]["data"]["passenger_id"] == "psg_binh"
+
+    def test_start_trip_endpoint_after_checkout(self, client):
+        client.post("/api/v1/trips/trip_morning/checkout")
+
+        response = client.post(
+            "/api/v1/trips/check-in",
+            json={
+                "business_id": "biz_sao_mai",
+                "vehicle_id": "veh_51f",
+                "driver_name": "Tai xe Moi",
+                "name": "Chuyen moi",
+            },
+        )
+        repeated = client.post("/api/v1/trips/check-in", json={"vehicle_id": "veh_51f"})
+
+        assert response.status_code == 200
+        assert response.json()["alreadyActive"] is False
+        assert response.json()["trip"]["status"] == "active"
+        assert repeated.json()["alreadyActive"] is True
+        assert repeated.json()["trip"]["tripId"] == response.json()["trip"]["tripId"]
+
+    def test_start_trip_endpoint_accepts_camel_case_payload(self, client):
+        client.post("/api/v1/trips/trip_morning/checkout")
+
+        response = client.post(
+            "/api/v1/trips/check-in",
+            json={
+                "businessId": "biz_sao_mai",
+                "vehicleId": "missing_vehicle",
+                "driverName": "Tai xe Camel",
+                "name": "Chuyen camel",
+            },
+        )
+
+        assert response.status_code == 404
+
+        created = client.post(
+            "/api/v1/trips/check-in",
+            json={"vehicleId": "veh_51f", "driverName": "Tai xe Camel"},
+        )
+        assert created.status_code == 200
+        assert created.json()["trip"]["driverName"] == "Tai xe Camel"
+
+    def test_device_check_in_endpoint_allows_null_trip(self, client):
+        client.post("/api/v1/trips/trip_morning/checkout")
+
+        response = client.post(
+            "/api/v1/devices/dashcam-51f/passengers/check-in",
+            json={"passenger_id": "psg_chi"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["activeTrip"] is None
+        assert response.json()["event"]["tripId"] is None
 
     def test_device_checkout_requires_passenger_id(self, client):
         response = client.post(
@@ -404,6 +515,10 @@ class TestPassengerFlowApi:
         assert sample["originalFilename"] == "portrait.jpg"
         assert client.get(sample["cropUrl"]).content == jpeg
         assert client.get(sample["alignedUrl"]).content == jpeg
+        passenger = client.get("/api/v1/passengers/psg_an").json()
+        assert passenger["media"][0]["type"] == "face_validation_sample"
+        assert passenger["media"][0]["cropUrl"] == sample["cropUrl"]
+        assert passenger["media"][0]["alignedUrl"] == sample["alignedUrl"]
         assert (
             client.get(f"/api/v1/face-samples/{sample['sampleId']}/raw").status_code
             == 422
